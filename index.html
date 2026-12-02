@@ -154,7 +154,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .slot .lot-formation{position:absolute;inset:0;pointer-events:none;z-index:1}
 .slot .lot-member{position:absolute;width:23%;aspect-ratio:1;transform:translate(-50%,-90%);pointer-events:none}
 .slot .lot-member .field-sprite{inset:0;width:100%;height:100%;transform:none;filter:none}
-</style>
+.game[data-scenario="stadium"]{background:#292b35}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -180,7 +180,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
  <button type="button" id="sound-toggle" aria-label="Silenciar áudio">♫</button>
- <div class="version-badge" aria-label="Beta, versão 0.1.3"><strong>BETA</strong><span>V0.1.3</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.1.4"><strong>BETA</strong><span>V0.1.4</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -461,6 +461,7 @@ function card(id, action) {
 }
 function say(message) { notice=message; $('status').textContent=message; }
 function render() {
+ renderTerrain();
  const ready=state.mode==='setup'&&!battle;
  $('kingdom').textContent=kingdoms[state.realm].name;
  $('enemy-label').textContent=rivalName();
@@ -656,7 +657,7 @@ $('menu').onclick=()=>{
    const option=action(name,()=>{
     scenario=id;
     try{localStorage.setItem('trezep-scenario',id);}catch{}
-    $('overlay').hidden=true;$('menu').onclick();
+    $('overlay').hidden=true;render();paint();$('menu').focus();
    },scenario===id);
    option.setAttribute('aria-pressed',String(scenario===id));picker.append(option);
   }
@@ -669,7 +670,7 @@ function reset(){
  $('damage-layer').replaceChildren();
  resetCameraPan();
  $('scene').classList.remove('fighting');frameTerritory();
- state=initial();landscape();selected=null;buying=false;notice='';
+ state=initial();selected=null;buying=false;notice='';
  save();render();paint();showResult();
 }
 const cvs=$('land'),ctx=cvs.getContext('2d');
@@ -845,7 +846,14 @@ function landscape(){
   }
  }
 }
-landscape();
+let terrainKey;
+function renderTerrain(){
+ const key=scenario==='stadium'?'stadium':state.realm;
+ if(terrainKey===key)return;
+ if(key==='stadium')stadiumLandscape();else landscape();
+ terrainKey=key;
+ $('scene').dataset.scenario=scenario;
+}
 function drawFieldSprite(id,x,y,size,level=1,pose=0,facing=1,alpha=1){
  if(!fieldAtlas.complete||!fieldAtlas.naturalWidth)return;
  const index=fieldSprites[id];
@@ -1057,7 +1065,6 @@ function annual(){
  }
 }
 function launch(){
- if(scenario==='stadium')stadiumLandscape();
  sound('start');
  $('damage-layer').replaceChildren();
  resetCameraPan();
@@ -1314,7 +1321,6 @@ function advance(){
  $('damage-layer').replaceChildren();
  resetCameraPan();
  $('scene').classList.remove('fighting','choosing-reward');
- if(scenario==='stadium')landscape();
  frameTerritory();
  state.year++;
  state.shop=null;
@@ -1345,7 +1351,7 @@ function showResult(){
   const m=modal('Treze Piratas','Escolha seu reino');
   for(const [key,realm] of Object.entries(kingdoms)){
    const choice=action(realm.name+' · '+definitions[realm.base][0],()=>{
-    state=initial(key,'setup');$('overlay').hidden=true;landscape();save();render();paint();
+    state=initial(key,'setup');$('overlay').hidden=true;save();render();paint();
    },true);choice.classList.add('realm-choice');choice.dataset.realm=key;m.append(choice);
   }
   return;
