@@ -62,7 +62,7 @@
 .game .reward-overlay .card strong{font-size:clamp(10px,1.5vw,21px)}
 .game .reward-overlay .card .sprite{height:auto;aspect-ratio:1.15}
 .game .reward-overlay .card-description{font-size:clamp(9px,1.1vw,14px)}
-.reward-reroll{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));padding:6px 9px;color:#f0d8a7;background:#162729d9}
+.reward-reroll{justify-self:center;margin-top:8px;padding:8px 13px;color:#f0d8a7;background:#162729d9}
 @media(max-height:420px){.game .reward-overlay .modal{width:min(78vw,580px)}.game .reward-overlay .card .sprite{max-height:34dvh}}
 .slot::before,.slot::after,.slot:nth-child(even)::after,.slot.locked::after{background:transparent}
 .slot:hover:not(:disabled)::before,.slot.target::before,.slot:focus-visible::before{background:transparent}
@@ -125,12 +125,14 @@
 .game .realm-card .card-description{display:block;padding:2px;line-height:1.18;font-size:clamp(8px,6.3cqw,15px)}
 .game #overlay.reward-overlay .realm-card{min-height:0;max-height:65dvh}
 @media(max-height:500px){.game #overlay.reward-overlay .realm-card .card-illustration{max-height:27dvh}}
+.damage-layer{position:absolute;inset:0;z-index:3;pointer-events:none}.damage-label{position:absolute;transform:translate(-50%,-100%);color:#fff;font:800 clamp(12px,1.2vw,19px)/1 system-ui,sans-serif;-webkit-text-stroke:2px #000;paint-order:stroke fill;text-shadow:0 1px #000;white-space:nowrap}
 </style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
    <canvas id="terrain" aria-hidden="true"></canvas>
    <canvas id="land" width="928" height="536" aria-label="Campo de batalha"></canvas>
+   <div class="damage-layer" id="damage-layer" aria-hidden="true"></div>
    <div class="grid" id="grid"></div>
    <button class="well" id="well" title="Poço de descarte" aria-label="Poço de descarte"><span aria-hidden="true"></span></button>
   </div>
@@ -509,6 +511,7 @@ $('menu').onclick=()=>{
  appendBattleReport(m);resume.focus();
 };
 function reset(){
+ $('damage-layer').replaceChildren();
  resetCameraPan();
  $('scene').classList.remove('fighting');frameTerritory();
  state=initial();landscape();selected=null;buying=false;notice='';
@@ -733,8 +736,9 @@ function paint(elapsed=0){
  }
  for(const e of effects){
   const p=project(e.x,e.y);
-  ctx.globalAlpha=Math.min(1,e.time*2);ctx.fillStyle='#fff3d4';ctx.strokeStyle='#a3342e';ctx.lineWidth=2;
-  ctx.font='bold 8px monospace';ctx.strokeText(e.label,p.x,p.y-10);ctx.fillText(e.label,p.x,p.y-10);ctx.globalAlpha=1;
+  e.node.style.left=p.x*100/field.width+'%';
+  e.node.style.top=(p.y-10)*100/field.height+'%';
+  e.node.style.opacity=Math.min(1,e.time*3);
  }
 }
 function addUnit(id,team,x,y,level=1,stats={}){
@@ -780,12 +784,10 @@ function annual(){
   if(tile.id==='smith')for(const id of adjacentKeys(key)){
    const other=state.tiles[id];if(!other)continue;
    other.smithBonus=(other.smithBonus??0)+.02*tile.level;
-   supportEffect(key,id,'+'+2*tile.level+'% dano');
   }
   if(tile.id==='obelisk')for(const id of adjacentKeys(key)){
    const other=state.tiles[id];if(!other)continue;
    other.rateBonus=(other.rateBonus??0)+.02*tile.level;other.moveBonus=(other.moveBonus??0)+2*tile.level;
-   supportEffect(key,id,'+'+2*tile.level+'% ataque/s');
   }
   if(tile.id==='farm'){
    const id=adjacentKeys(key).find(id=>state.tiles[id]&&isTroop(state.tiles[id].id));
@@ -802,6 +804,7 @@ function annual(){
  }
 }
 function launch(){
+ $('damage-layer').replaceChildren();
  resetCameraPan();
  annual();
  frameCamera(237,93,1,1);
@@ -837,7 +840,6 @@ function launch(){
   if(tile.id==='altar'){
    for(let i=0;i<tile.level;i++)addUnit('demon',0,px+i*6,py,1,{...stats,flat:stats.flat+(tile.altarPower??0),altarKey:key});
   }
-  if(tile.rateBonus||tile.smithBonus||tile.effects?.length)effects.push({label:'✦',x:px,y:py,time:1.35});
  }
  const presets={
   coast:[['paladin',3,8],['soldier',5,9],['archer',4,7]],
@@ -868,7 +870,11 @@ function hurt(target,damage,attacker){
  const entry=report[attacker?.origin];
  if(entry)entry.dealt+=dealt;
  target.hp-=damage;
- effects.push({label:String(Math.round(damage)),x:target.x+(effects.length%2?4:-4),y:target.y-7,time:.46});
+ const node=document.createElement('span');
+ node.className='damage-label';
+ node.textContent=String(Math.round(damage));
+ $('damage-layer').append(node);
+ effects.push({node,x:target.x+(effects.length%2?4:-4),y:target.y-7,time:.46});
  if(target.hp>0)return;
  if(entry)entry.kills++;
  if(report[target.origin])report[target.origin].losses++;
@@ -942,7 +948,7 @@ cvs.onclick=event=>{
 };
 function tick(now){
  const dt=Math.min(.05,(now-last)/1000);last=now;
- for(const e of effects){e.time-=dt;e.y-=dt*10;}
+ for(const e of effects){e.time-=dt;e.y-=dt*10;if(e.time<=0)e.node.remove();}
  effects=effects.filter(e=>e.time>0);
  const elapsed=(now-start)/1000;
  if(elapsed<2.65){
@@ -1035,6 +1041,7 @@ function finish(won){
  notice='';save();render();showResult();
 }
 function advance(){
+ $('damage-layer').replaceChildren();
  resetCameraPan();
  $('scene').classList.remove('fighting','choosing-reward');
  frameTerritory();
@@ -1098,7 +1105,7 @@ function showResult(){
  reload.classList.add('reward-reroll');
  reload.setAttribute('aria-label','Trocar cartas por '+state.reroll+' de ouro');
  reload.title='Trocar cartas · '+state.reroll+' ouro';
- reload.textContent='↻ '+state.reroll;
+ reload.textContent='↻ Rerrolar · '+state.reroll+' ouro';
  m.append(list,reload);
 }
 function appendBattleReport(m){
