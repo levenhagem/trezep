@@ -48,14 +48,14 @@
 @media(max-aspect-ratio:4/5){
  .game.fighting .arena{width:100cqw;transform:translate(calc(var(--camera-x,0%) * .7),calc(var(--camera-y,0%) * .7)) scale(var(--camera-mobile-zoom,1))}
 }
-.game.fighting::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 51% 50%,transparent 53%,#0d191b78 100%)}
+.game.fighting::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 51% 50%,transparent 61%,#0d191b30 100%)}
 #terrain{position:absolute;inset:auto;left:-100%;top:-200%;width:300%;height:500%;pointer-events:none}
 #land{z-index:1}
 .grid{z-index:2}
 .well{z-index:3}
 .game .reward-overlay{background:rgba(0,0,0,.20);backdrop-filter:blur(6px)}
 .game .reward-overlay .modal{width:min(92vw,880px);max-height:none;padding:0;border:0;background:none;overflow:visible}
-.reward-overlay #modal-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.reward-overlay #modal-title{color:#fff1d3;text-align:center;font:bold clamp(18px,3.5vw,42px)/1.14 Georgia,serif;text-shadow:0 2px 7px #000}.reward-overlay #modal>small{color:#ffebbc;text-align:center;font-size:clamp(12px,1.7vw,19px);font-weight:800;letter-spacing:.12em;margin-bottom:clamp(8px,2vh,20px);text-shadow:0 2px 5px #000}
 .game .reward-overlay .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,26px)}
 .game .reward-overlay .card{width:100%;min-width:0;padding:clamp(4px,1vw,10px);box-shadow:0 10px 28px #0007;transition:transform .18s,box-shadow .18s,border-color .18s}
 .game .reward-overlay .card:hover,.game .reward-overlay .card:focus-visible{transform:translateY(-10px) scale(1.035);border-color:#ffe0a1;box-shadow:0 14px 34px #000a}
@@ -65,9 +65,9 @@
 .reward-reroll{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));padding:6px 9px;color:#f0d8a7;background:#162729d9}
 @media(max-height:420px){.game .reward-overlay .modal{width:min(78vw,580px)}.game .reward-overlay .card .sprite{max-height:34dvh}}
 .slot::before,.slot::after,.slot:nth-child(even)::after,.slot.locked::after{background:transparent}
-.slot:hover:not(:disabled)::before,.slot.target::before,.slot:focus-visible::before{background:#e9ffe341}
+.slot:hover:not(:disabled)::before,.slot.target::before,.slot:focus-visible::before{background:transparent}
 .slot:hover:not(:disabled)::after,.slot.target::after,.slot:focus-visible::after{background:transparent}
-.slot.locked.target::before{background:#e8d39840}
+
 .game.choosing-reward .arena-viewport{filter:blur(5px)}
 .game.choosing-reward .hud,.game.choosing-reward .dock,.game.choosing-reward .hud-chip,.game.choosing-reward .grid,.game.choosing-reward .well{visibility:hidden}
 .game #overlay.reward-overlay{background:rgba(0,0,0,.22);backdrop-filter:none}
@@ -282,7 +282,7 @@ function render() {
  const baseKey=Object.keys(state.tiles).find(key=>isBase(state.tiles[key].id));
  if(baseKey){
   const [bx,by]=baseKey.split(',').map(Number),lot=lotCenter(bx,by);
-  const point=project(lot.x-17,lot.y+19);
+  const point=project(lot.x-31,lot.y-19);
   $('well').style.left=point.x*100/field.width+'%';
   $('well').style.top=point.y*100/field.height+'%';
  }else{$('well').style.left='17%';$('well').style.top='49%';}
@@ -490,22 +490,27 @@ function landscape(){
   amber:{soil:['#746b4b','#7e7252','#6d6248','#857957','#665e43','#8a7b58'],pine:['#303424','#45472d','#5b5837','#6c6942'],stone:['#4b4838','#65604a','#867a5d']}
  };
  const palette=palettes[state.realm];
+ const brighten=color=>{
+  const rgb=[1,3,5].map(index=>parseInt(color.slice(index,index+2),16));
+  return '#'+rgb.map((value,index)=>Math.round(value*.79+[224,244,220][index]*.21).toString(16).padStart(2,'0')).join('');
+ };
+ const soil=palette.soil.map(brighten);
  let seed=12157;
  const rnd=()=>{seed=seed*16807%2147483647;return seed/2147483647;};
  const pixel=(color,x,y,w=1,h=1)=>{
   tc.fillStyle=color;tc.fillRect(Math.round(x),Math.round(y),w,h);
  };
  const {left,top,width,height}=terrainBounds;
- pixel(palette.soil[0],left,top,width,height);
+ pixel(soil[0],left,top,width,height);
  for(let i=0;i<width*height*.29;i++){
   const x=Math.floor(rnd()*width*2)/2+left,y=Math.floor(rnd()*height*2)/2+top;
-  tc.fillStyle=palette.soil[1+(rnd()*5|0)];
+  tc.fillStyle=soil[1+(rnd()*5|0)];
   tc.fillRect(x,y,.5+(rnd()*4|0)*.5,.5+(rnd()*3|0)*.5);
  }
  // Broad irregular patches give the ground variation at the camera's scale.
  for(let i=0;i<width*height/380;i++){
   const x=left+rnd()*width,y=top+rnd()*height,r=3+(rnd()*9|0);
-  const shade=palette.soil[1+(rnd()*5|0)];
+  const shade=soil[1+(rnd()*5|0)];
   tc.globalAlpha=.29;
   for(let row=-2;row<=2;row++){
    const span=Math.max(1,r-2*Math.abs(row)+(rnd()*3|0));
@@ -516,9 +521,9 @@ function landscape(){
  for(let i=0;i<width*height/230;i++){
   const x=Math.floor((left+rnd()*width)*2)/2,y=Math.floor((top+rnd()*height)*2)/2;
   if(rnd()<.68){
-   tc.fillStyle=palette.soil[4];
+   tc.fillStyle=soil[4];
    tc.fillRect(x-1.5,y,4,.5);
-   tc.fillStyle=palette.soil[3];
+   tc.fillStyle=soil[3];
    tc.fillRect(x-1,y-1,.5,1);
    tc.fillRect(x,y-2,.5,2);
    tc.fillRect(x+1,y-1.5,.5,1.5);
@@ -588,6 +593,14 @@ function drawGroundGrid(){
    ctx.fillRect(x,y,.5,.5);
   }
  }
+ if(buying){
+  for(let y=0;y<state.size;y++)for(let x=0;x<state.size;x++){
+   if(!purchasable(x+','+y))continue;
+   const left=board.x+x*w,top=board.y+y*h;
+   const corners=[project(left,top),project(left+w,top),project(left+w,top+h),project(left,top+h)];
+   for(let i=0;i<4;i++)edge(corners[i],corners[(i+1)%4],true);
+  }
+ }
  for(const key of Object.keys(state.land)){
   const [x,y]=key.split(',').map(Number),left=board.x+x*w,top=board.y+y*h;
   const a=project(left,top),b=project(left+w,top),c=project(left+w,top+h),d=project(left,top+h);
@@ -603,7 +616,6 @@ function paint(elapsed=0){
  if(!battle){
   const realm=kingdoms[opponent()];
   drawArt(realm.army[0],350,99,25,opponent());
-  drawArt(realm.base,409,115,49,opponent());
   drawArt(realm.army[1],358,149,27,opponent());
   return;
  }
@@ -951,10 +963,11 @@ function showResult(){
 
  if(state.mode==='end'){
   const level=Object.values(state.tiles).find(t=>isBase(t.id))?.level??0;
-  const m=modal(state.lives?'Campanha concluída':'Sua tripulação caiu','Ano '+state.year+' · '+state.wins+' vitórias · '+state.earned+' de ouro ganho · '+Object.keys(state.land).length+'/25 lotes · Base nível '+level);
+  const m=modal(state.lives?'Campanha concluída':'VOCÊ PERDEU A BATALHA','Ano '+state.year+' · '+state.wins+' vitórias · '+state.earned+' de ouro ganho · '+Object.keys(state.land).length+'/25 lotes · Base nível '+level);
   appendBattleReport(m);m.append(action('Jogar novamente',reset,true));return;
  }
- const m=modal(state.outcome,'');
+ const heading={Vitória:'VOCÊ VENCEU A BATALHA',Derrota:'VOCÊ PERDEU A BATALHA',Empate:'A BATALHA TERMINOU EMPATADA'};
+ const m=modal(heading[state.outcome]??state.outcome,'ESCOLHA SUA CARTA');
  $('overlay').classList.add('reward-overlay');
  $('scene').classList.add('choosing-reward');
  if(!state.offer.length){m.append(action('Continuar',advance,true));return;}
