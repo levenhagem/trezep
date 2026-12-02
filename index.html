@@ -85,6 +85,13 @@
 .reward-heading small{color:#ffebbc;font-size:clamp(12px,1.7vw,19px);font-weight:800;letter-spacing:.12em;text-shadow:0 2px 5px #000}
 .game #overlay.reward-overlay .modal{margin-top:34px}
 @media(max-height:500px){.reward-heading{top:max(8px,env(safe-area-inset-top));gap:3px}.reward-heading #modal-title{font-size:clamp(13px,4vh,23px)}.reward-heading small{font-size:11px}.game #overlay.reward-overlay .modal{margin-top:55px}}
+ .game .card.image-card,.game #overlay .card.image-card{display:block;padding:0;border:0;background:transparent;box-shadow:none;min-height:0}
+.game .image-card> :not(.card-png){display:none}
+.card-png{display:block;width:100%;height:auto;image-rendering:pixelated;pointer-events:none}
+.dock .image-card .card-png{height:clamp(81px,10vh,111px);object-fit:contain}
+.game .reward-overlay .image-card .card-png{max-height:53dvh;object-fit:contain}
+.game .reward-overlay .image-card:hover,.game .reward-overlay .image-card:focus-visible{filter:drop-shadow(0 0 9px #f4d0788c)}
+.game .image-card.selected{outline:2px solid #ffe0a1;outline-offset:2px}
 </style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
@@ -110,6 +117,7 @@
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
 </main>
+<script src="card-art.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -257,6 +265,16 @@ function card(id, action) {
  const b=document.createElement('button');
  b.className='card';b.dataset.realm=cardOwner[id];b.title=description;
  b.innerHTML='<strong>'+name+'</strong>'+art(id)+'<small>'+type+'</small><span class="card-description">'+description+'</span>';
+ const png=typeof cardPngs!=='undefined'?cardPngs[id]:null;
+ if(png){
+  const image=document.createElement('img');
+  image.src=png;image.alt='';image.draggable=false;
+  image.className='card-png';
+  image.onerror=()=>{b.classList.remove('image-card');image.remove();};
+  b.classList.add('image-card');
+  b.setAttribute('aria-label',name+' · '+type+' · '+description);
+  b.append(image);
+ }
  b.onclick=action;
  return b;
 }
