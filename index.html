@@ -53,7 +53,7 @@
 #land{z-index:1}
 .grid{z-index:2}
 .well{z-index:3}
-.game .reward-overlay{background:rgba(0,0,0,.20);backdrop-filter:blur(6px)}
+.game .reward-overlay{background:rgba(0,0,0,.75);backdrop-filter:blur(6px)}
 .game .reward-overlay .modal{width:min(92vw,880px);max-height:none;padding:0;border:0;background:none;overflow:visible}
 .reward-overlay #modal-title{color:#fff1d3;text-align:center;font:bold clamp(18px,3.5vw,42px)/1.14 Georgia,serif;text-shadow:0 2px 7px #000}.reward-overlay #modal>small{color:#ffebbc;text-align:center;font-size:clamp(12px,1.7vw,19px);font-weight:800;letter-spacing:.12em;margin-bottom:clamp(8px,2vh,20px);text-shadow:0 2px 5px #000}
 .game .reward-overlay .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,26px)}
@@ -70,7 +70,7 @@
 
 .game.choosing-reward .arena-viewport{filter:blur(5px)}
 .game.choosing-reward .hud,.game.choosing-reward .dock,.game.choosing-reward .hud-chip,.game.choosing-reward .grid,.game.choosing-reward .well{visibility:hidden}
-.game #overlay.reward-overlay{background:rgba(0,0,0,.22);backdrop-filter:none}
+.game #overlay.reward-overlay{background:rgba(0,0,0,.75);backdrop-filter:none}
 .game #overlay.reward-overlay #modal{background:transparent;border:none;box-shadow:none}
 .game #overlay.reward-overlay .card{background:#151e21;color:#eadbbb}
 .game #overlay.reward-overlay .card strong{background:#39342b;color:#f1ddad}
@@ -181,11 +181,22 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .sandbox-catalog{max-height:54dvh;overflow:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:4px}
 .game #overlay .sandbox-catalog .realm-card{width:100%}
 @media(max-width:580px){.sandbox-controls{bottom:max(36px,env(safe-area-inset-bottom));max-width:94vw}.game.sandbox-active.fighting .army-bars{bottom:109px}.game.sandbox-active.fighting .battlebar{bottom:78px}}
-.boss-goal{display:none}.boss-preparation .boss-goal{display:block;position:absolute;z-index:4;left:50%;top:104px;transform:translateX(-50%);width:max-content;max-width:90vw;padding:6px 9px;background:#311c24e8;border:1px solid #e1ac68;color:#ffe5aa;text-align:center;font-size:13px}.game #overlay .difficulty-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.difficulty-grid button{padding:8px 3px;font-size:clamp(10px,2vw,15px)}.slot .field-sprite.anchored-structure{width:85%;top:50%;bottom:auto;left:50%;transform:translate(-50%,-76.5625%);filter:none}</style>
+.boss-goal{display:none}.boss-preparation .boss-goal{display:block;position:absolute;z-index:4;left:50%;top:104px;transform:translateX(-50%);width:max-content;max-width:90vw;padding:6px 9px;background:#311c24e8;border:1px solid #e1ac68;color:#ffe5aa;text-align:center;font-size:13px}.game #overlay .difficulty-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.difficulty-grid button{padding:8px 3px;font-size:clamp(10px,2vw,15px)}.slot .field-sprite.anchored-structure{width:85%;top:50%;bottom:auto;left:50%;transform:translate(-50%,-76.5625%);filter:none}.ground-particles,.fallen-pixels{position:absolute;inset:0;pointer-events:none}
+.fallen-pixels{animation:fallen-pixels-fade 3s ease-out forwards}
+.fallen-pixels>i{position:absolute;aspect-ratio:1;background:var(--particle-color)}
+@keyframes fallen-pixels-fade{0%{opacity:.95}27%{opacity:.8}100%{opacity:0}}
+.game #overlay.reward-overlay .realm-card{animation:reward-card-sway 4.4s ease-in-out infinite;transform-origin:center 85%}
+.game #overlay.reward-overlay .realm-card:nth-child(2){animation-delay:-1.4s}
+.game #overlay.reward-overlay .realm-card:nth-child(3){animation-delay:-2.8s}
+.game #overlay.reward-overlay .realm-card:is(:hover,:focus-visible){animation-play-state:paused}
+@keyframes reward-card-sway{0%,100%{rotate:-1.1deg}50%{rotate:1.1deg}}
+@media(prefers-reduced-motion:reduce){.game #overlay.reward-overlay .realm-card{animation:none}}
+</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
    <canvas id="terrain" aria-hidden="true"></canvas>
+   <div id="ground-particles" class="ground-particles" aria-hidden="true"></div>
    <canvas id="land" width="928" height="536" aria-label="Campo de batalha"></canvas>
    <div class="damage-layer" id="damage-layer" aria-hidden="true"></div>
    <div class="grid" id="grid"></div>
@@ -214,7 +225,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div id="boss-goal" class="boss-goal"></div>
  <div id="sandbox-controls" class="sandbox-controls" hidden></div>
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.1"><strong>BETA</strong><span>V0.3.1</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.2"><strong>BETA</strong><span>V0.3.2</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -765,6 +776,7 @@ function sandboxStatus(text){
  const box=$('sandbox-inspect');box.textContent=text;box.hidden=!text;
 }
 function stopSandboxBattle(){
+ $('ground-particles').replaceChildren();
  cancelAnimationFrame(loop);battle=false;
  $('scene').classList.remove('fighting','camera-ready','camera-dragging');
  $('army-bars').hidden=true;$('battlebar').hidden=true;$('menu').disabled=false;
@@ -858,6 +870,7 @@ function renderSandboxControls(){
  }),action(sandbox.result?'Testar novamente':'Iniciar batalha',startSandboxBattle,true));
 }
 function reset(){
+ $('ground-particles').replaceChildren();
  $('damage-layer').replaceChildren();
  resetCameraPan();
  $('scene').classList.remove('fighting');frameTerritory();
@@ -1311,6 +1324,7 @@ function annual(){
  }
 }
 function launch(){
+ $('ground-particles').replaceChildren();
  sound('start');
  $('damage-layer').replaceChildren();
  resetCameraPan();
@@ -1414,6 +1428,28 @@ function deployCampaignEnemies(){
   }
  }
 }
+const fallenColors={
+ paladin:'#9dbac0',soldier:'#668e9c',archer:'#75b28e',
+ imp:'#d84853',summon:'#ed7474',bomber:'#b76b6e',reaper:'#a17182',spirit:'#a276c3',demon:'#b93443',
+ thief:'#f4c64e',mercenary:'#c79445'
+};
+function scatterFallenPixels(unit){
+ const layer=$('ground-particles');
+ if(layer.children.length>=180)layer.children[0].remove();
+ const cluster=document.createElement('span');
+ cluster.className='fallen-pixels';
+ cluster.style.setProperty('--particle-color',fallenColors[unit.id]??'#ac9a80');
+ for(const [dx,dy,size] of [[-5,-1,1.5],[-2,3,1],[1,-3,1],[2,1,2],[5,2,1.5],[7,-2,1]]){
+  const p=project(unit.x+dx,unit.y+dy);
+  const pixel=document.createElement('i');
+  pixel.style.left=p.x*100/field.width+'%';
+  pixel.style.top=p.y*100/field.height+'%';
+  pixel.style.width=size*100/field.width+'%';
+  cluster.append(pixel);
+ }
+ cluster.onanimationend=()=>cluster.remove();
+ layer.append(cluster);
+}
 function hurt(target,damage,attacker){
  if(target.hp<=0||target.static)return;
  if(target.shield>0){target.shield--;sound('shield');return;}
@@ -1428,6 +1464,7 @@ function hurt(target,damage,attacker){
  target.damageSide=-(target.damageSide??-1);
  effects.push({node,x:target.x,y:target.y-7,side:target.damageSide,time:.46});
  if(target.hp>0)return;
+ if(isTroop(target.id))scatterFallenPixels(target);
  if(target.sacrifice){
   for(const ally of units){
    if(ally.team!==target.team||ally.hp<=0||(!ally.receivesSacrifice&&ally.boss!=='brasa'))continue;
@@ -1665,6 +1702,7 @@ function finish(won){
  notice='';save();render();showResult();
 }
 function advance(){
+ $('ground-particles').replaceChildren();
  $('damage-layer').replaceChildren();
  resetCameraPan();
  $('scene').classList.remove('fighting','choosing-reward');
