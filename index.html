@@ -154,7 +154,24 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .slot .lot-formation{position:absolute;inset:0;pointer-events:none;z-index:1}
 .slot .lot-member{position:absolute;width:23%;aspect-ratio:1;transform:translate(-50%,-90%);pointer-events:none}
 .slot .lot-member .field-sprite{inset:0;width:100%;height:100%;transform:none;filter:none}
-.game[data-scenario="stadium"]{background:#292b35}</style>
+.game[data-scenario="stadium"]{background:#292b35}
+.hud .resources,.hud .year,.hud-controls button{display:flex;align-items:center;justify-content:center;line-height:1;font-weight:400}
+.hud .year{min-height:30px}
+.hud-controls button{font-family:system-ui,sans-serif}
+.hud .resources>span,.hud-chip{font-family:VCR,monospace;line-height:1.15}
+.hud .resources>span#lives{font-family:system-ui,sans-serif;line-height:1}
+.damage-label{font-weight:400;line-height:1;text-align:center;transform:translate(-50%,-50%);font-synthesis:none}
+.army-bars{position:absolute;z-index:2;bottom:max(54px,calc(env(safe-area-inset-bottom) + 46px));left:8%;right:8%;display:flex;justify-content:space-between;gap:16px;pointer-events:none}
+.army-status{width:min(40%,290px);min-width:0;display:grid;gap:4px}
+.army-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 clamp(11px,1.5vw,18px)/1.1 VCR,monospace;color:#fff;text-shadow:0 1px 3px #000}
+.rival-status .army-name{text-align:right}
+.army-track{height:17px;position:relative;overflow:hidden;background:#1b2223e8;border:1px solid #d0d8c9}
+.army-track i{display:block;height:100%;background:#43868b;width:0;transition:width .12s linear}
+.rival-status i{background:#9e464b}
+.army-track span{position:absolute;inset:0;display:grid;place-items:center;font:400 12px/1 VCR,monospace;color:#fff;text-shadow:0 1px 2px #000}
+@media(max-width:580px){.army-bars{left:4%;right:4%;bottom:max(64px,calc(env(safe-area-inset-bottom) + 53px))}.army-status{width:45%}}
+@media(prefers-reduced-motion:reduce){.army-track i{transition:none}}
+</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -173,6 +190,10 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div class="realm hud-chip" id="kingdom"></div>
  <div class="rival hud-chip" id="enemy-label"></div>
  <div class="battlebar hud-chip" id="battlebar" hidden></div>
+ <div class="army-bars" id="army-bars" hidden>
+  <div class="army-status"><span class="army-name" id="army-home-name"></span><div class="army-track" id="army-home" role="progressbar" aria-labelledby="army-home-name"><i></i><span></span></div></div>
+  <div class="army-status rival-status"><span class="army-name" id="army-away-name"></span><div class="army-track" id="army-away" role="progressbar" aria-labelledby="army-away-name"><i></i><span></span></div></div>
+ </div>
  <div class="dock" id="dock">
   <div class="dock-actions"><button id="expand"></button></div>
   <p role="status" id="status"></p>
@@ -180,7 +201,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
  <button type="button" id="sound-toggle" aria-label="Silenciar áudio">♫</button>
- <div class="version-badge" aria-label="Beta, versão 0.1.4"><strong>BETA</strong><span>V0.1.4</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.1.5"><strong>BETA</strong><span>V0.1.5</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -1121,6 +1142,9 @@ function launch(){
   const ranged=u.range>40;
   u.formation={from:u.x,to:u.x+shift*(ranged?4:17),delay:Math.min(.32,u.musterDelay??0)};
  }
+ $('army-home-name').textContent=kingdoms[state.realm].name;
+ $('army-away-name').textContent=rivalName();
+ $('army-bars').hidden=false;updateArmyBars();
  battle=true;notice='';$('scene').classList.add('fighting');$('menu').disabled=true;$('battlebar').hidden=false;
  render();loop=requestAnimationFrame(tick);
 }
@@ -1211,6 +1235,26 @@ cvs.onclick=event=>{
  }else shots.push({x:ownBase.x,y:ownBase.y,tx:x,ty:y,distance:Math.hypot(x-ownBase.x,y-ownBase.y),damage:ownBase.damage,manual:true,attacker:ownBase});
  ownBase.attackAt=(now-start)/1000;sound(ownBase.id==='palace'?'ray':'stone');lastFire=now;
 };
+function armyHealth(team){
+ let current=0,total=0;
+ for(const unit of units){
+  if(unit.team!==team||unit.base||unit.static||!Number.isFinite(unit.max))continue;
+  current+=Math.max(0,unit.hp);
+  total+=unit.max;
+ }
+ return {current:Math.round(current),total:Math.round(total),percent:total?100*current/total:0};
+}
+function updateArmyBars(){
+ for(const [team,side] of ['home','away'].entries()){
+  const {current,total,percent}=armyHealth(team);
+  const bar=$('army-'+side);
+  bar.children[0].style.width=percent+'%';
+  bar.children[1].textContent=current+' / '+total;
+  bar.setAttribute('aria-valuemin','0');
+  bar.setAttribute('aria-valuemax',String(total||1));
+  bar.setAttribute('aria-valuenow',String(current));
+ }
+}
 function tick(now){
  const dt=Math.min(.05,(now-last)/1000);last=now;
  flashes=flashes.filter(effect=>(effect.time-=dt)>0);
@@ -1289,7 +1333,7 @@ function tick(now){
   });
  }
  $('battlebar').textContent=elapsed<1.4&&supportCues.length?'Bônus anuais':elapsed<2.65?'Tripulações em formação…':rivalName()+' · '+Math.floor(elapsed)+'s';
- paint(elapsed);
+ updateArmyBars();paint(elapsed);
  const enemiesRemain=units.some(u=>u.team===1&&u.hp>0&&isTroop(u.id));
  if(!enemiesRemain){finish(true);return;}
  if(units.some(u=>u.team===1&&u.hp>0&&isTroop(u.id)&&Math.hypot(u.x-ownBase.x,u.y-ownBase.y)<=10)){finish(false);return;}
@@ -1297,6 +1341,7 @@ function tick(now){
  loop=requestAnimationFrame(tick);
 }
 function finish(won){
+ $('army-bars').hidden=true;
  cameraDrag=null;$('scene').classList.remove('camera-ready','camera-dragging');
  cancelAnimationFrame(loop);battle=false;$('menu').disabled=false;$('battlebar').hidden=true;
   earn(combatGold);
