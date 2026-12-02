@@ -94,11 +94,11 @@
 .game .image-card.selected{outline:2px solid #ffe0a1;outline-offset:2px}
 .game.camera-ready .arena-viewport,.game.camera-ready #land{cursor:grab;touch-action:none}
 .game.camera-dragging .arena-viewport,.game.camera-dragging #land{cursor:grabbing;user-select:none}
-.dock #hand{gap:clamp(4px,.8vw,12px);overflow:auto;justify-content:safe center;max-width:100vw;padding:32px 10px 5px}
-.dock #hand .card{width:clamp(66px,18vw,136px);min-width:0;flex:0 0 auto;transform-origin:center bottom;transition:transform .18s ease,filter .18s ease;position:relative}
-.dock #hand .image-card .card-png{height:auto;width:100%;max-height:min(22vh,190px);object-fit:contain}
-.dock #hand .card:is(:hover,:focus-visible){z-index:2;transform:translateY(-7px) scale(1.17);filter:drop-shadow(0 8px 12px #0009)}
-.dock #hand .card:not(.image-card) .sprite{height:clamp(44px,10vh,90px)}
+.dock #hand{--deck-peek:clamp(10px,2.25dvh,21px);--deck-bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:clamp(3px,.35vw,6px);overflow:visible;justify-content:center;width:max-content;max-width:calc(100vw - 36px);padding:0;transform:translateY(calc(var(--deck-bottom) + var(--deck-peek)))}
+.dock #hand .card{width:min(182px,24vw,23dvh);min-width:0;flex:0 1 auto;transform-origin:center bottom;transition:transform .18s ease,filter .18s ease;position:relative}
+.dock #hand .image-card .card-png{height:auto;width:100%;object-fit:contain}
+.dock #hand .card:is(:hover,:focus-visible){z-index:2;transform:translateY(calc(-1 * var(--deck-peek) - 12px)) scale(1.14);filter:drop-shadow(0 8px 12px #0009)}
+.dock #hand .card:not(.image-card) .sprite{height:clamp(44px,12vh,110px)}
 @media(prefers-reduced-motion:reduce){.dock #hand .card{transition:none}}
 </style>
 <main class="game" id="scene" aria-label="Treze Piratas">
