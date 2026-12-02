@@ -171,7 +171,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .army-track span{position:absolute;inset:0;display:grid;place-items:center;font:400 12px/1 VCR,monospace;color:#fff;text-shadow:0 1px 2px #000}
 @media(max-width:580px){.army-bars{left:4%;right:4%;bottom:max(64px,calc(env(safe-area-inset-bottom) + 53px))}.army-status{width:45%}}
 @media(prefers-reduced-motion:reduce){.army-track i{transition:none}}
-</style>
+.well.well-target>span:first-child{filter:drop-shadow(0 0 2px #dec8ff) brightness(1.25)}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -201,7 +201,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
  <button type="button" id="sound-toggle" aria-label="Silenciar áudio">♫</button>
- <div class="version-badge" aria-label="Beta, versão 0.1.5"><strong>BETA</strong><span>V0.1.5</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.1.6"><strong>BETA</strong><span>V0.1.6</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -378,6 +378,7 @@ state.hand = state.hand.map(id=>id==='lookout'?'imp':id);
 state.offer = [...new Set(state.offer.map(id=>id==='lookout'?'imp':id))];
 for(const tile of Object.values(state.tiles))if(tile.id==='lookout')tile.id='imp';
 let selected = null;
+let draggedCard=null;
 let summoned = 0;
 let battlePositioned = false;
 let combatGold = 0;
@@ -547,10 +548,14 @@ function render() {
  }
  const hand=$('hand'); hand.replaceChildren();
  state.hand.forEach((id,i)=>{
-  const b=card(id,()=>{selected=selected===i?null:i;render();});
+  const b=card(id,()=>{buying=false;selected=selected===i?null:i;render();});
   b.disabled=!ready; b.draggable=ready;
   if(selected===i){b.classList.add('selected');b.setAttribute('aria-pressed','true');}
-  b.ondragstart=e=>{e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';};
+  b.ondragstart=e=>{
+   e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';
+   draggedCard=i;paint();
+  };
+  b.ondragend=()=>{draggedCard=null;if(!battle&&state.mode==='setup')paint();};
   hand.append(b);
  });
  if(!state.hand.length)hand.textContent='Mão vazia';
@@ -559,10 +564,11 @@ function render() {
 }
 function selectDrop(event) {
  const data=event.dataTransfer.getData('text/plain');
- if(/^\d+$/.test(data)&&state.hand[Number(data)])selected=Number(data);
+ if(/^\d+$/.test(data)&&state.hand[Number(data)]){buying=false;selected=Number(data);}
+ draggedCard=null;
 }
-function canPlace(key) {
- const id=state.hand[selected], tile=state.tiles[key];
+function canPlace(key,index=selected) {
+ const id=state.hand[index], tile=state.tiles[key];
  if(!id||!state.land[key]||state.hand.length<=2)return false;
  if(state.hand.length===3&&!Object.values(state.tiles).some(t=>isBase(t.id))&&!isBase(id))return false;
  if(isBase(id)&&(id!==kingdoms[state.realm].base||(!tile&&Object.values(state.tiles).some(t=>t.id===id))))return false;
@@ -890,14 +896,14 @@ function drawArt(id,x,y,size){
 }
 function drawGroundGrid(){
  const w=board.w/state.size,h=board.h/state.size;
- function edge(from,to,outer){
+ function edge(from,to,outer,highlight){
   const dx=to.x-from.x,dy=to.y-from.y;
   const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*2);
-  ctx.fillStyle=outer?'#f0f5e6bc':'#eaf6df70';
+  ctx.fillStyle=highlight??(outer?'#f0f5e6bc':'#eaf6df70');
   for(let i=0;i<=steps;i++){
    const x=Math.round((from.x+dx*i/steps)*2)/2;
    const y=Math.round((from.y+dy*i/steps)*2)/2;
-   ctx.fillRect(x,y,.5,.5);
+   ctx.fillRect(x,y,highlight?1.5:.5,highlight?1.5:.5);
   }
  }
  if(buying){
@@ -916,10 +922,20 @@ function drawGroundGrid(){
   if(!state.land[(x+1)+','+y])edge(b,c,true);
   if(!state.land[x+','+(y+1)])edge(d,c,true);
  }
+ const index=draggedCard??selected;
+ if(battle||state.mode!=='setup'||index===null)return;
+ const accent={coast:'#a9f2e9',brasa:'#ffaaa0',amber:'#ffe09a'}[cardOwner[state.hand[index]]]??'#f0f5e6';
+ for(const key of Object.keys(state.land)){
+  if(!canPlace(key,index))continue;
+  const [x,y]=key.split(',').map(Number),left=board.x+x*w,top=board.y+y*h;
+  const corners=[project(left,top),project(left+w,top),project(left+w,top+h),project(left,top+h)];
+  for(let i=0;i<4;i++)edge(corners[i],corners[(i+1)%4],true,accent);
+ }
 }
 function paint(elapsed=0){
  ctx.clearRect(0,0,field.width,field.height);
  drawGroundGrid();
+ $('well').classList.toggle('well-target',!battle&&state.mode==='setup'&&state.hand[draggedCard??selected]==='oblation'&&state.hand.length>2&&Object.values(state.tiles).some(t=>isTroop(t.id)));
  if(!battle){
   const realm=kingdoms[opponent()];
   drawArt(realm.army[0],350,99,19);
