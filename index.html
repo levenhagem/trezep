@@ -92,6 +92,14 @@
 .game .reward-overlay .image-card .card-png{max-height:53dvh;object-fit:contain}
 .game .reward-overlay .image-card:hover,.game .reward-overlay .image-card:focus-visible{filter:drop-shadow(0 0 9px #f4d0788c)}
 .game .image-card.selected{outline:2px solid #ffe0a1;outline-offset:2px}
+.game.camera-ready .arena-viewport,.game.camera-ready #land{cursor:grab;touch-action:none}
+.game.camera-dragging .arena-viewport,.game.camera-dragging #land{cursor:grabbing;user-select:none}
+.dock #hand{gap:clamp(4px,.8vw,12px);overflow:auto;justify-content:safe center;max-width:100vw;padding:32px 10px 5px}
+.dock #hand .card{width:clamp(66px,18vw,136px);min-width:0;flex:0 0 auto;transform-origin:center bottom;transition:transform .18s ease,filter .18s ease;position:relative}
+.dock #hand .image-card .card-png{height:auto;width:100%;max-height:min(22vh,190px);object-fit:contain}
+.dock #hand .card:is(:hover,:focus-visible){z-index:2;transform:translateY(-7px) scale(1.17);filter:drop-shadow(0 8px 12px #0009)}
+.dock #hand .card:not(.image-card) .sprite{height:clamp(44px,10vh,90px)}
+@media(prefers-reduced-motion:reduce){.dock #hand .card{transition:none}}
 </style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
@@ -191,6 +199,9 @@ if(!state.land){
 }
 state.boons??={};
 let buying=false;
+let cameraDrag=null;
+let cameraOffset={x:0,y:0};
+let draggedCamera=false;
 let discarded=null;
 let audio;
 let lastCue=0;
@@ -288,7 +299,7 @@ function render() {
  hearts.setAttribute('aria-label',state.lives+' de 3 vidas');
  hearts.innerHTML=Array.from({length:3},(_,i)=>'<span class="'+(i<state.lives?'heart':'heart empty')+'" aria-hidden="true">♥</span>').join('');
  $('scene').dataset.realm=state.realm;
- $('status').textContent=notice||(ready?'Jogue cartas até ficar com duas na mão para iniciar a batalha.':battle?(ownBase.id==='pagoda'?'Toque no campo para invocar um diabrete.':'Mire e toque no campo para usar o poder da base.'):'');
+ $('status').textContent=notice||(battle?(ownBase.id==='pagoda'?'Toque no campo para invocar um diabrete.':'Mire e toque no campo para usar o poder da base.'):'');
  $('expand').textContent=buying?'Cancelar compra':'Comprar lote · 30';
  $('expand').disabled=!ready||Object.keys(state.land).length===25||state.gold<30;
  $('timeline').replaceChildren();
@@ -468,6 +479,7 @@ $('menu').onclick=()=>{
  appendBattleReport(m);resume.focus();
 };
 function reset(){
+ resetCameraPan();
  $('scene').classList.remove('fighting');frameTerritory();
  state=initial();landscape();selected=null;buying=false;notice='';
  save();render();paint();showResult();
@@ -760,6 +772,7 @@ function annual(){
  }
 }
 function launch(){
+ resetCameraPan();
  annual();
  frameCamera(237,93,1,1);
  $('overlay').hidden=true;
@@ -839,9 +852,46 @@ function hurt(target,damage,attacker){
   for(const u of units.slice())if(u.team!==target.team&&Math.hypot(target.x-u.x,target.y-u.y)<24)hurt(u,target.max*.1*target.carnage,target);
  }
 }
+const cameraViewport=cvs.closest('.arena-viewport');
+function resetCameraPan(){
+ cameraDrag=null;cameraOffset={x:0,y:0};draggedCamera=false;
+ if(cvs.parentElement)cvs.parentElement.style.translate='';
+ $('scene').classList.remove('camera-ready','camera-dragging');
+}
+if(cameraViewport){
+ cameraViewport.onpointerdown=event=>{
+  if(!battle||!battlePositioned||event.button!==0||!event.isPrimary)return;
+  draggedCamera=false;
+  cameraDrag={id:event.pointerId,x:event.clientX,y:event.clientY,offset:{...cameraOffset}};
+ };
+ cameraViewport.onpointermove=event=>{
+  if(!cameraDrag||cameraDrag.id!==event.pointerId||!battle||!battlePositioned)return;
+  const dx=event.clientX-cameraDrag.x,dy=event.clientY-cameraDrag.y;
+  if(!draggedCamera&&Math.hypot(dx,dy)<6)return;
+  if(!draggedCamera){
+   cameraViewport.setPointerCapture(event.pointerId);
+   $('scene').classList.add('camera-dragging');
+   draggedCamera=true;
+  }
+  const limitX=cameraViewport.clientWidth*.28,limitY=cameraViewport.clientHeight*.28;
+  cameraOffset={
+   x:Math.max(-limitX,Math.min(limitX,cameraDrag.offset.x+dx)),
+   y:Math.max(-limitY,Math.min(limitY,cameraDrag.offset.y+dy))
+  };
+  cvs.parentElement.style.translate=cameraOffset.x+'px '+cameraOffset.y+'px';
+ };
+ function releaseCamera(event){
+  if(cameraDrag?.id!==event.pointerId)return;
+  cameraDrag=null;$('scene').classList.remove('camera-dragging');
+ }
+ cameraViewport.onpointerleave=event=>{if(!draggedCamera)releaseCamera(event);};
+ cameraViewport.onpointerup=releaseCamera;
+ cameraViewport.onpointercancel=releaseCamera;
+ cameraViewport.onlostpointercapture=releaseCamera;
+}
 cvs.onclick=event=>{
  const now=performance.now();
- if(!battle||now-start<2650||ownBase.hp<=0)return;
+ if(!battle||now-start<2650||ownBase.hp<=0||draggedCamera)return;
  if(ownBase.id==='pagoda'){
   if(summoned>=9)return;
   const rect=cvs.getBoundingClientRect();
@@ -876,6 +926,7 @@ function tick(now){
  if(elapsed>=2.65){
   if(!battlePositioned){
    battlePositioned=true;
+   $('scene').classList.add('camera-ready');
    frameCamera(237,93,1,1);
    for(const u of units)if(u.id==='thief'){u.x=u.team===0?367:74;u.y=Math.max(62,Math.min(162,u.y));}
   }
@@ -933,6 +984,7 @@ function tick(now){
  loop=requestAnimationFrame(tick);
 }
 function finish(won){
+ cameraDrag=null;$('scene').classList.remove('camera-ready','camera-dragging');
  cancelAnimationFrame(loop);battle=false;$('menu').disabled=false;$('battlebar').hidden=true;
   earn(combatGold);
  for(const [key,deaths] of Object.entries(altarDeaths))state.tiles[key].altarPower=(state.tiles[key].altarPower??0)+deaths*.1;
@@ -953,6 +1005,7 @@ function finish(won){
  notice='';save();render();showResult();
 }
 function advance(){
+ resetCameraPan();
  $('scene').classList.remove('fighting','choosing-reward');
  frameTerritory();
  state.year++;
