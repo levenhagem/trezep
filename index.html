@@ -480,7 +480,7 @@ function drawArt(id,x,y,size,realm=state.realm){
  ctx.fillStyle='#243d32';ctx.fillRect(px-size*.29,py-1,size*.58,3);
  ctx.drawImage(atlas,i*w,realms.indexOf(realm)*h,w,h,Math.round(px-size/2),Math.round(py-size*.88),size,size);
 }
-function paint(){
+function paint(elapsed=0){
  ctx.drawImage(terrain,0,0);
  if(!battle){
   const realm=kingdoms[opponent()];
@@ -489,11 +489,21 @@ function paint(){
   drawArt(realm.army[1],358,149,27,opponent());
   return;
  }
+ if(elapsed<1.4){
+  const progress=Math.min(1,elapsed/.95);
+  for(const {point,destination,label} of supportCues){
+   const p=project(point.x+(destination.x-point.x)*progress,point.y+(destination.y-point.y)*progress);
+   ctx.fillStyle='#f8d783';ctx.fillRect(p.x-2,p.y-10,4,4);
+   if(progress>.65){
+    ctx.font='bold 7px monospace';ctx.strokeStyle='#172322';ctx.strokeText(label,p.x+4,p.y-9);ctx.fillText(label,p.x+4,p.y-9);
+   }
+  }
+ }
  const screenY = u => project(u.x,u.y).y;
  for(const u of [...units].sort((a,b)=>screenY(a)-screenY(b))){
   if(u.hp<=0)continue;
   if(u.base||u.static){drawArt(u.id,u.x,u.y,u.base?44:29,u.team===0?state.realm:opponent());continue;}
-  const p=project(u.x,u.y),x=p.x|0,y=p.y|0,enemy=u.team===1;
+  const p=project(u.x,u.y),x=p.x|0,y=(p.y-(u.walking&&Math.sin(elapsed*19)>0?1:0))|0,enemy=u.team===1;
   const i=studioSprite[u.id];
   const size=u.id==='demon'?24:19;
   if(atlas.complete&&atlas.naturalWidth){
@@ -510,7 +520,13 @@ function paint(){
  for(const s of shots){
   const p=project(s.x,s.y);
   ctx.fillStyle=s.manual||s.gold?'#ffd88c':'#ecedad';
-  ctx.fillRect(p.x|0,(p.y|0)-5,s.manual?4:2,2);
+  if(s.manual||s.gold)ctx.fillRect(p.x|0,(p.y|0)-5,s.manual?4:3,s.manual?3:2);
+  else{
+   const to=project(s.target.x,s.target.y);
+   const direction=Math.sign(to.x-p.x)||1;
+   ctx.fillRect((p.x|0)-direction,(p.y|0)-5,4,1);
+   ctx.fillStyle='#e3b978';ctx.fillRect((p.x|0)+direction*2,(p.y|0)-6,1,3);
+  }
  }
  for(const e of effects){
   const p=project(e.x,e.y);
@@ -544,17 +560,33 @@ function neighbors(key){
 let annualGold=0;
 let grinders=[];
 let report={};
+let supportCues=[];
+function supportEffect(source,target,label){
+ const point=keyToPoint(source),destination=keyToPoint(target);
+ supportCues.push({point,destination,label});
+}
+function keyToPoint(key){
+ const [x,y]=key.split(',').map(Number);
+ return lotCenter(x,y);
+}
 function annual(){
- annualGold=0;
+ annualGold=0;supportCues=[];
  for(const [key,tile] of Object.entries(state.tiles)){
   const adjacent=neighbors(key);
   if(tile.id==='vault')annualGold+=3*tile.level;
-  if(tile.id==='smith')for(const other of adjacent)other.smithBonus=(other.smithBonus??0)+.02*tile.level;
-  if(tile.id==='obelisk')for(const other of adjacent){
+  if(tile.id==='smith')for(const id of adjacentKeys(key)){
+   const other=state.tiles[id];if(!other)continue;
+   other.smithBonus=(other.smithBonus??0)+.02*tile.level;
+   supportEffect(key,id,'+'+2*tile.level+'% dano');
+  }
+  if(tile.id==='obelisk')for(const id of adjacentKeys(key)){
+   const other=state.tiles[id];if(!other)continue;
    other.rateBonus=(other.rateBonus??0)+.02*tile.level;other.moveBonus=(other.moveBonus??0)+2*tile.level;
+   supportEffect(key,id,'+'+2*tile.level+'% ataque/s');
   }
   if(tile.id==='farm'){
-   const troop=adjacent.find(other=>isTroop(other.id));if(troop)troop.extra+=tile.level;
+   const id=adjacentKeys(key).find(id=>state.tiles[id]&&isTroop(state.tiles[id].id));
+   if(id){state.tiles[id].extra+=tile.level;supportEffect(key,id,'+'+tile.level+' un.');}
   }
   if(tile.id==='grinder'){
    let remaining=tile.level;
@@ -614,6 +646,12 @@ function launch(){
    u.gilded=opponent()==='amber'&&i%3===0;
   }
  }
+ for(const u of units){
+  if(u.base||u.static)continue;
+  const shift=u.team===0?1:-1;
+  const ranged=u.range>40;
+  u.formation={from:u.x,to:u.x+shift*(ranged?4:17)};
+ }
  battle=true;notice='';$('scene').classList.add('fighting');$('menu').disabled=true;$('battlebar').hidden=false;
  render();loop=requestAnimationFrame(tick);
 }
@@ -664,6 +702,14 @@ function tick(now){
  for(const e of effects){e.time-=dt;e.y-=dt*10;}
  effects=effects.filter(e=>e.time>0);
  const elapsed=(now-start)/1000;
+ if(elapsed<2.65){
+  const progress=Math.max(0,Math.min(1,(elapsed-1.4)/1.25));
+  for(const u of units){
+   if(!u.formation)continue;
+   u.x=u.formation.from+(u.formation.to-u.formation.from)*progress;
+   u.walking=progress>0&&progress<1;
+  }
+ }
  if(elapsed>=2.65){
   if(!battlePositioned){
    battlePositioned=true;
@@ -683,9 +729,11 @@ function tick(now){
    const targets=troops.length?troops:u.team===1?[ownBase]:[];
    let distance=Infinity,target;
    for(const v of targets){const d=Math.hypot(v.x-u.x,v.y-u.y);if(d<distance){distance=d;target=v;}}
+   u.walking=false;
    if(!target)continue;
    u.facing=Math.sign(project(target.x,target.y).x-project(u.x,u.y).x)||u.facing;u.cd-=dt;
    if(distance>(target.base?6:u.range)&&!u.static){
+    u.walking=true;
     u.cd=Math.max(0,u.cd);
     const step=Math.min(distance-(target.base?6:u.range),u.move*dt);
     u.x+=(target.x-u.x)*step/distance;u.y+=(target.y-u.y)*step/distance;
@@ -712,8 +760,8 @@ function tick(now){
    s.x+=(x-s.x)*step/d;s.y+=(y-s.y)*step/d;return true;
   });
  }
- $('battlebar').textContent=elapsed<2.65?'Tripulações em formação…':rivalName()+' · '+Math.floor(elapsed)+'s';
- paint();
+ $('battlebar').textContent=elapsed<1.4&&supportCues.length?'Bônus anuais':elapsed<2.65?'Tripulações em formação…':rivalName()+' · '+Math.floor(elapsed)+'s';
+ paint(elapsed);
  const enemiesRemain=units.some(u=>u.team===1&&u.hp>0&&isTroop(u.id));
  if(!enemiesRemain){finish(true);return;}
  if(units.some(u=>u.team===1&&u.hp>0&&isTroop(u.id)&&Math.hypot(u.x-ownBase.x,u.y-ownBase.y)<=10)){finish(false);return;}
