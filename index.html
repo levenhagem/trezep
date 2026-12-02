@@ -74,6 +74,17 @@
 .game #overlay.reward-overlay #modal{background:transparent;border:none;box-shadow:none}
 .game #overlay.reward-overlay .card{background:#151e21;color:#eadbbb}
 .game #overlay.reward-overlay .card strong{background:#39342b;color:#f1ddad}
+
+.slot,.slot:hover,.slot.target,.slot:focus,.slot:active,.slot:focus-visible{background:transparent!important;outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+.slot::before,.slot::after{background:transparent!important}
+.game .slot:focus-visible{outline:1px dashed #fff;outline-offset:-2px}
+.well,.well:hover:not(:disabled),.well.hovering{padding:0;background:transparent;border:0;box-shadow:none}
+.well>span:first-child{width:clamp(24px,2.6vw,46px);height:auto;aspect-ratio:24/17;border:0;border-radius:0;box-shadow:none;background:transparent url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAARCAYAAADHeGwwAAABHElEQVR4nGNgoDFgxCWhpGP4nxSD7l05j9UsFlwGG9uYw8UMNJWwGnrh+j1k7n9sFsE56AYbaCoxKEqKYTX4/vNXWC06e+QkA7olLDDDsRlc0zQRqwXIIDk1EpsP/8MsYcRmOMzgf2/wRwOTCCPcEmy+uXflPCMTTIJYw8vdqxjK3atQ1MydvRwuj+4bjEgmBDp3tpGkngldoKUuHyIhgjMFIzTjCSIYYGFgQMQ+uiWEIhnZYGTDkc1jZGBAzVTIEU4MwGYocjKFW6CgJMPAwMDA8ODeE7hC5MyGDcAMhemF6cfIB8gA2SL0oMMGkA3HBlgYGOBe+o9NMTYxmC/R5dBdz8CAVtjB4oKQq3BZiK3Aw5oWSSlJcZWidAMAAxuG2r5ST2EAAAAASUVORK5CYII=) no-repeat center/contain;image-rendering:pixelated}
+.well.hovering>span:first-child{filter:brightness(1.35) drop-shadow(0 0 4px #c78aff)}
+.reward-heading{position:absolute;top:max(5vh,calc(env(safe-area-inset-top) + 12px));left:9%;right:9%;display:grid;justify-items:center;gap:8px;text-align:center;pointer-events:none}
+.reward-heading small{color:#ffebbc;font-size:clamp(12px,1.7vw,19px);font-weight:800;letter-spacing:.12em;text-shadow:0 2px 5px #000}
+.game #overlay.reward-overlay .modal{margin-top:34px}
+@media(max-height:500px){.reward-heading{top:max(8px,env(safe-area-inset-top));gap:3px}.reward-heading #modal-title{font-size:clamp(13px,4vh,23px)}.reward-heading small{font-size:11px}.game #overlay.reward-overlay .modal{margin-top:55px}}
 </style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
@@ -279,13 +290,12 @@ function render() {
  grid.style.setProperty('--iso-right',100-left+'%');
  grid.style.setProperty('--iso-top',top+'%');
  grid.style.setProperty('--iso-bottom',100-top+'%');
- const baseKey=Object.keys(state.tiles).find(key=>isBase(state.tiles[key].id));
- if(baseKey){
-  const [bx,by]=baseKey.split(',').map(Number),lot=lotCenter(bx,by);
-  const point=project(lot.x-31,lot.y-19);
-  $('well').style.left=point.x*100/field.width+'%';
-  $('well').style.top=point.y*100/field.height+'%';
- }else{$('well').style.left='17%';$('well').style.top='49%';}
+ const backEdge=Object.keys(state.land).map(key=>{
+  const [x,y]=key.split(',').map(Number);
+  return project(board.x+x*board.w/state.size,board.y+y*board.h/state.size);
+ }).sort((a,b)=>a.y-b.y)[0];
+ $('well').style.left=(backEdge.x-9)*100/field.width+'%';
+ $('well').style.top=(backEdge.y-11)*100/field.height+'%';
  for(let y=0;y<state.size;y++) for(let x=0;x<state.size;x++){
   const key=x+','+y,tile=state.tiles[key],b=document.createElement('button');
   if(!state.land[key]&&!(buying&&purchasable(key)))continue;
@@ -298,7 +308,7 @@ function render() {
   b.style.zIndex=x+y;
   b.className='slot'+(!state.land[key]?' locked':'')+(buying&&purchasable(key)?' target':'')+(selected!==null&&canPlace(key)?' target':'');
   b.disabled=!ready;
-  b.innerHTML=tile?worldArt(tile.id)+'<b>Nv. '+tile.level+'</b>':state.land[key]?'':'<span aria-hidden="true">+</span>';
+  b.innerHTML=tile?worldArt(tile.id)+'<b>Nv. '+tile.level+'</b>':'';
   b.title=tile?tileInfo(tile):'Lote '+(x+1)+', '+(y+1);
   b.setAttribute('aria-label',b.title);
   if(tile)b.dataset.level=tile.level;
@@ -968,6 +978,10 @@ function showResult(){
  }
  const heading={Vitória:'VOCÊ VENCEU A BATALHA',Derrota:'VOCÊ PERDEU A BATALHA',Empate:'A BATALHA TERMINOU EMPATADA'};
  const m=modal(heading[state.outcome]??state.outcome,'ESCOLHA SUA CARTA');
+ const headingGroup=document.createElement('div');
+ headingGroup.className='reward-heading';
+ headingGroup.append(...m.children);
+ m.append(headingGroup);
  $('overlay').classList.add('reward-overlay');
  $('scene').classList.add('choosing-reward');
  if(!state.offer.length){m.append(action('Continuar',advance,true));return;}
