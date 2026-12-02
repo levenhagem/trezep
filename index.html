@@ -213,7 +213,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <button type="button" id="sound-toggle" aria-label="Silenciar áudio">♫</button>
  <div id="sandbox-controls" class="sandbox-controls" hidden></div>
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.2.0"><strong>BETA</strong><span>V0.2.0</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.2.1"><strong>BETA</strong><span>V0.2.1</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -529,9 +529,10 @@ function render() {
  grid.style.setProperty('--iso-right',100-left+'%');
  grid.style.setProperty('--iso-top',top+'%');
  grid.style.setProperty('--iso-bottom',100-top+'%');
+ const offset=editingOffset();
  const backEdge=Object.keys(state.land).map(key=>{
   const [x,y]=key.split(',').map(Number);
-  return project(board.x+x*board.w/state.size,board.y+y*board.h/state.size);
+  return project(board.x+offset+x*board.w/state.size,board.y+y*board.h/state.size);
  }).sort((a,b)=>a.y-b.y)[0];
  $('well').style.left=(backEdge.x-9)*100/field.width+'%';
  $('well').style.top=(backEdge.y-11)*100/field.height+'%';
@@ -539,7 +540,7 @@ function render() {
   const key=x+','+y,tile=state.tiles[key],b=document.createElement('button');
   if(!state.land[key]&&!(buying&&purchasable(key)))continue;
   const center = lotCenter(x,y);
-  const projected = project(center.x,center.y);
+  const projected = project(center.x+offset,center.y);
   b.style.left=projected.x*100/field.width+'%';
   b.style.top=projected.y*100/field.height+'%';
   b.style.width=diagonalX*100/state.size/field.width+'%';
@@ -620,8 +621,9 @@ function place(key) {
  if(battle||state.mode!=='setup'||!canPlace(key))return;
  const id=sandbox?state.hand[selected]:state.hand.splice(selected,1)[0],tile=state.tiles[key];
  if(isPiece(id)){
-  if(tile)tile.level++;
-  else state.tiles[key]={id,level:1,extra:0,installedAt:state.earned};
+  const level=sandbox?.placementLevel??1;
+  if(tile)tile.level=Math.max(tile.level+1,level);
+  else state.tiles[key]={id,level,extra:0,installedAt:state.earned};
  }else if(id==='joker')tile.level++;
  else if(id==='mortgage'){earn(tile.level*30);delete state.tiles[key];}
  else if(id==='sacrifice'){
@@ -719,7 +721,7 @@ function sandboxRealm(side){
 }
 function enterSandbox(){
  if(sandbox)return;
- sandbox={campaign:state,notices:notice,boards:[{},{}],side:0,speed:1,paused:false,inspect:false,erase:false,result:''};
+ sandbox={campaign:state,notices:notice,boards:[{},{}],side:0,placementLevel:1,speed:1,paused:false,inspect:false,erase:false,result:''};
  state=initial('coast','setup');state.tiles=sandbox.boards[0];state.hand=Object.keys(cardOwner);
  state.land=Object.fromEntries(Array.from({length:25},(_,i)=>[(i%5)+','+Math.floor(i/5),true]));
  $('scene').classList.add('sandbox-active');
@@ -745,7 +747,7 @@ function exitSandbox(){
  stopSandboxBattle();
  state=sandbox.campaign;notice=sandbox.notices;sandbox=null;
  $('scene').classList.remove('sandbox-active');$('overlay').hidden=true;
- selected=null;buying=false;sandboxStatus('');render();paint();
+ selected=null;buying=false;sandboxStatus('');frameTerritory();render();paint();
  if(state.mode!=='setup')showResult();
 }
 function sandboxCatalog(realm){
@@ -755,12 +757,20 @@ function sandboxCatalog(realm){
  const list=document.createElement('div');list.className='sandbox-catalog';
  for(const id of [kingdoms[realm].base,...kingdoms[realm].deck]){
   list.append(card(id,()=>{
-   sandbox.erase=false;selected=state.hand.indexOf(id);$('overlay').hidden=true;
-   sandboxStatus(definitions[id][0]+(id==='oblation'?' · use o poço':' · escolha o lote'));
-   render();
+   if(!isPiece(id)){selectSandboxCard(id,1);return;}
+   const picker=modal(definitions[id][0],'Em qual nível você quer colocar esta peça?');
+   for(const level of [1,2,3])picker.append(action('Nível '+level,()=>selectSandboxCard(id,level),level===1));
+   picker.append(action('Voltar às cartas',()=>sandboxCatalog(realm)));
   }));
  }
  m.append(filters,list,action('Voltar',()=>{$('overlay').hidden=true;}));
+}
+function selectSandboxCard(id,level){
+ sandbox.erase=false;sandbox.placementLevel=level;
+ selected=state.hand.indexOf(id);$('overlay').hidden=true;
+ const rank=isPiece(id)?' · Nível '+level:'';
+ sandboxStatus(definitions[id][0]+rank+(id==='oblation'?' · use o poço':' · escolha o lote'));
+ render();
 }
 function startSandboxBattle(){
  if(!Object.values(sandbox.boards[0]).some(tile=>isBase(tile.id))){sandboxStatus('Coloque uma Base no seu reino.');return;}
@@ -828,6 +838,7 @@ function frameCamera(x,y,zoom,mobileZoom){
  arena.style.setProperty('--camera-mobile-zoom',mobileZoom);
 }
 function frameTerritory(){
+ if(sandbox){frameCamera(238,91,1,1);return;}
  frameCamera(board.x+board.w/2,board.y+board.h/2,1.12,1.05);
 }
 const field={width:cvs.width/2,height:cvs.height/2,x:100,y:22,xx:.66,yx:-.66,xy:.35,yy:.35};
@@ -840,6 +851,7 @@ function unproject(x,y){
  const det=field.xx*field.yy-field.xy*field.yx;
  return {x:(dx*field.yy-dy*field.yx)/det,y:(dy*field.xx-dx*field.xy)/det};
 }
+function editingOffset(){return sandbox&&!battle?sandbox.side*230:0;}
 function lotCenter(x,y){
  return {x:board.x+(x+.5)*board.w/state.size,y:board.y+(y+.5)*board.h/state.size};
 }
@@ -1009,7 +1021,7 @@ function drawArt(id,x,y,size){
  drawFieldSprite(id,Math.round(p.x),Math.round(p.y),size);
 }
 function drawGroundGrid(){
- const w=board.w/state.size,h=board.h/state.size;
+ const w=board.w/state.size,h=board.h/state.size,offset=editingOffset();
  function edge(from,to,outer,highlight){
   const dx=to.x-from.x,dy=to.y-from.y;
   const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*2);
@@ -1023,25 +1035,33 @@ function drawGroundGrid(){
  if(buying){
   for(let y=0;y<state.size;y++)for(let x=0;x<state.size;x++){
    if(!purchasable(x+','+y))continue;
-   const left=board.x+x*w,top=board.y+y*h;
+   const left=board.x+offset+x*w,top=board.y+y*h;
    const corners=[project(left,top),project(left+w,top),project(left+w,top+h),project(left,top+h)];
    for(let i=0;i<4;i++)edge(corners[i],corners[(i+1)%4],true);
   }
  }
  for(const key of Object.keys(state.land)){
-  const [x,y]=key.split(',').map(Number),left=board.x+x*w,top=board.y+y*h;
+  const [x,y]=key.split(',').map(Number),left=board.x+offset+x*w,top=board.y+y*h;
   const a=project(left,top),b=project(left+w,top),c=project(left+w,top+h),d=project(left,top+h);
   edge(a,b,!state.land[x+','+(y-1)]);
   edge(a,d,!state.land[(x-1)+','+y]);
   if(!state.land[(x+1)+','+y])edge(b,c,true);
   if(!state.land[x+','+(y+1)])edge(d,c,true);
  }
+ if(sandbox){
+  const otherOffset=battle?230:(1-sandbox.side)*230;
+  for(let i=0;i<=state.size;i++){
+   const x=board.x+otherOffset+i*w,y=board.y+i*h;
+   edge(project(x,board.y),project(x,board.y+board.h),false);
+   edge(project(board.x+otherOffset,y),project(board.x+otherOffset+board.w,y),false);
+  }
+ }
  const index=draggedCard??selected;
  if(battle||state.mode!=='setup'||index===null)return;
  const accent={coast:'#a9f2e9',brasa:'#ffaaa0',amber:'#ffe09a'}[cardOwner[state.hand[index]]]??'#f0f5e6';
  for(const key of Object.keys(state.land)){
   if(!canPlace(key,index))continue;
-  const [x,y]=key.split(',').map(Number),left=board.x+x*w,top=board.y+y*h;
+  const [x,y]=key.split(',').map(Number),left=board.x+offset+x*w,top=board.y+y*h;
   const corners=[project(left,top),project(left+w,top),project(left+w,top+h),project(left,top+h)];
   for(let i=0;i<4;i++)edge(corners[i],corners[(i+1)%4],true,accent);
  }
@@ -1051,7 +1071,21 @@ function paint(elapsed=0){
  drawGroundGrid();
  $('well').classList.toggle('well-target',!battle&&state.mode==='setup'&&state.hand[draggedCard??selected]==='oblation'&&state.hand.length>2&&Object.values(state.tiles).some(t=>isTroop(t.id)));
  if(!battle){
-  if(sandbox)return;
+  if(sandbox){
+   const side=1-sandbox.side;
+   for(const [key,tile] of Object.entries(sandbox.boards[side])){
+    const center=keyToPoint(key),x=center.x+side*230,y=center.y;
+    const p=project(x,y);
+    if(!isTroop(tile.id)){drawFieldSprite(tile.id,p.x,p.y,20,tile.level);continue;}
+    const count=Math.min(25,troopCount(tile));
+    for(let i=0;i<count;i++){
+     const delta=formationPoint(i,count,Math.min(4.6,16/Math.ceil(Math.sqrt(count))));
+     const point=project(x+delta.x,y+delta.y);
+     drawFieldSprite(tile.id,point.x,point.y,10,tile.level);
+    }
+   }
+   return;
+  }
   const realm=kingdoms[opponent()];
   drawArt(realm.army[0],350,99,19);
   drawArt(realm.army[1],358,149,19);
