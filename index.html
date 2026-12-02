@@ -126,7 +126,7 @@
 .game #overlay.reward-overlay .realm-card{min-height:0;max-height:65dvh}
 @media(max-height:500px){.game #overlay.reward-overlay .realm-card .card-illustration{max-height:27dvh}}
 .damage-layer{position:absolute;inset:0;z-index:3;pointer-events:none}.damage-label{position:absolute;transform:translate(-50%,-100%);color:#fff;font:800 clamp(12px,1.2vw,19px)/1 system-ui,sans-serif;-webkit-text-stroke:2px #000;paint-order:stroke fill;text-shadow:0 1px #000;white-space:nowrap}
-</style>
+.version-badge{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:21;display:grid;gap:2px;text-align:right;color:#fff;font:700 11px/1.2 system-ui,sans-serif;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none}.version-badge strong{color:#efc77f;letter-spacing:.14em}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -151,6 +151,7 @@
   <div class="cards" id="hand" aria-label="Sua mão"></div>
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
+ <div class="version-badge" aria-label="Beta, versão 0.1.0"><strong>BETA</strong><span>V0.1.0</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
