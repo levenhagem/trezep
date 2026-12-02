@@ -126,7 +126,7 @@
 .game #overlay.reward-overlay .realm-card{min-height:0;max-height:65dvh}
 @media(max-height:500px){.game #overlay.reward-overlay .realm-card .card-illustration{max-height:27dvh}}
 .damage-layer{position:absolute;inset:0;z-index:3;pointer-events:none}.damage-label{position:absolute;transform:translate(-50%,-100%);color:#fff;font:800 clamp(12px,1.2vw,19px)/1 system-ui,sans-serif;-webkit-text-stroke:2px #000;paint-order:stroke fill;text-shadow:0 1px #000;white-space:nowrap}
-.version-badge{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:21;display:grid;gap:2px;text-align:right;color:#fff;font:800 clamp(19px,2.5vw,36px)/1.05 system-ui,sans-serif;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none}.version-badge strong{color:#efc77f;letter-spacing:.14em}</style>
+.version-badge{position:absolute;right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));z-index:21;display:grid;gap:2px;text-align:right;color:#fff;font:800 clamp(19px,2.5vw,36px)/1.05 system-ui,sans-serif;text-shadow:0 1px 3px #000,0 0 4px #000;pointer-events:none}.version-badge strong{color:#efc77f;letter-spacing:.14em}#sound-toggle{position:absolute;z-index:22;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));padding:5px 9px;background:#152421dc;color:#f7e4af}#sound-toggle[aria-pressed=true]{opacity:.58}.game:has(.dock-actions button:not(:disabled)) #sound-toggle{bottom:max(49px,calc(env(safe-area-inset-bottom) + 40px))}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -151,6 +151,7 @@
   <div class="cards" id="hand" aria-label="Sua mão"></div>
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
+ <button type="button" id="sound-toggle" aria-label="Silenciar áudio">♫</button>
  <div class="version-badge" aria-label="Beta, versão 0.1.0"><strong>BETA</strong><span>V0.1.0</span></div>
 </main>
 <script src="card-portraits.js"></script>
@@ -231,25 +232,90 @@ let cameraDrag=null;
 let cameraOffset={x:0,y:0};
 let draggedCamera=false;
 let discarded=null;
-let audio;
-let lastCue=0;
-function sound(note,length=.12){
+let audio, audioBus, noiseClip, musicTimer;
+let soundEnabled=true;
+try {soundEnabled=localStorage.getItem('trezep-sound')!=='off';} catch {}
+const lastCue={};
+const cues={
+ click:[510,.085,'sine',.045,.055], select:[780,.09,'triangle',.048,.055],
+ place:[340,.16,'triangle',.085,.08,500], upgrade:[520,.21,'triangle',.072,.12,850],
+ discard:[290,.22,'triangle',.075,.12,105], coin:[1150,.17,'sine',.068,.10,1580],
+ shuffle:[650,.19,'triangle',.058,.12,310], event:[410,.35,'sine',.065,.2,620],
+ start:[155,.45,'triangle',.085,.3,300], march:[110,.11,'triangle',.021,.22,70],
+ sword:[250,.14,'triangle',.048,.19,90,.44], arrow:[860,.13,'sine',.048,.21,270,.3],
+ ejector:[1450,.11,'triangle',.045,.18,620], blast:[105,.35,'triangle',.10,.24,38,.65],
+ impact:[165,.10,'sine',.059,.16,64,.38], shield:[1060,.19,'triangle',.055,.19,730],
+ fall:[150,.14,'sine',.042,.35,57], summon:[420,.27,'sine',.071,.16,810],
+ stone:[145,.25,'triangle',.084,.19,49,.40], ray:[900,.21,'triangle',.075,.19,290,.25],
+ victory:[523,.46,'triangle',.090,.3,660], defeat:[265,.48,'triangle',.087,.3,105],
+ draw:[330,.36,'sine',.074,.3,247]
+};
+function initAudio(){
  const Audio=globalThis.AudioContext??globalThis.webkitAudioContext;
- if(!Audio)return;
- audio??=new Audio();
+ if(!Audio)return false;
+ if(!audio){
+  audio=new Audio();
+  audioBus=audio.createGain();audioBus.gain.value=soundEnabled ? .56 : 0;
+  audioBus.connect(audio.destination);
+  noiseClip=audio.createBuffer(1,Math.floor(audio.sampleRate*.36),audio.sampleRate);
+  const samples=noiseClip.getChannelData(0);
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+ }
  if(audio.state==='suspended')audio.resume().catch(()=>{});
- const t=audio.currentTime;
- if(t<lastCue)return;
- lastCue=t+.06;
- const tone=audio.createOscillator(),volume=audio.createGain();
- tone.type='triangle';
- tone.frequency.setValueAtTime(note,t);
- tone.frequency.exponentialRampToValueAtTime(note*.69,t+length);
- volume.gain.setValueAtTime(.045,t);
- volume.gain.exponentialRampToValueAtTime(.001,t+length);
- tone.connect(volume);volume.connect(audio.destination);
- tone.start(t);tone.stop(t+length);
+ if(!musicTimer)musicTimer=setInterval(playMusic,370);
+ return true;
 }
+function playVoice(time,freq,length,wave,level,end=freq,noise=0){
+ const envelope=audio.createGain(),tone=audio.createOscillator();
+ tone.type=wave;
+ tone.frequency.setValueAtTime(freq,time);
+ tone.frequency.exponentialRampToValueAtTime(end,time+length);
+ envelope.gain.setValueAtTime(.001,time);
+ envelope.gain.exponentialRampToValueAtTime(level,time+.012);
+ envelope.gain.exponentialRampToValueAtTime(.001,time+length);
+ tone.connect(envelope);envelope.connect(audioBus);
+ tone.start(time);tone.stop(time+length);
+ if(noise){
+  const texture=audio.createBufferSource(),filter=audio.createBiquadFilter(),mix=audio.createGain();
+  texture.buffer=noiseClip;filter.type='lowpass';filter.frequency.value=freq*3;mix.gain.value=noise;
+  texture.connect(filter);filter.connect(mix);mix.connect(envelope);
+  texture.start(time);texture.stop(time+length);
+ }
+}
+let musicBeat=0;
+function playMusic(){
+ if(!soundEnabled||audio?.state!=='running')return;
+ const melody=battle?[147,147,175,196,147,220,196,175]:[196,294,247,330,262,392,330,294];
+ const note=melody[musicBeat++%melody.length],t=audio.currentTime;
+ playVoice(t,note,battle ? .20 : .32,battle?'triangle':'sine',battle ? .035 : .029);
+ if(musicBeat%4===1)playVoice(t,note/2,.33,'triangle',.028);
+}
+function sound(name){
+ if(!soundEnabled||audio?.state!=='running')return;
+ const [freq,length,wave,level,cooldown,end,noise]=cues[name];
+ const time=audio.currentTime;
+ if(time-(lastCue[name]??-Infinity)<cooldown)return;
+ lastCue[name]=time;
+ playVoice(time,freq,length,wave,level,end,noise);
+ if(name==='victory')for(const [i,note] of [659,784,1047].entries())playVoice(time+(i+1)*.12,note,.27,'triangle',.066);
+}
+function renderSound(){
+ const button=$('sound-toggle');
+ button.textContent=soundEnabled?'♫':'♫̸';
+ button.setAttribute('aria-label',soundEnabled?'Silenciar áudio':'Ativar áudio');
+ button.setAttribute('aria-pressed',String(!soundEnabled));
+}
+$('sound-toggle').onclick=()=>{
+ soundEnabled=!soundEnabled;
+ try {localStorage.setItem('trezep-sound',soundEnabled?'on':'off');} catch {}
+ if(audio)audioBus.gain.setTargetAtTime(soundEnabled ? .56 : 0,audio.currentTime,.025);
+ if(soundEnabled&&initAudio())sound('click');
+ renderSound();
+};
+renderSound();
+function unlockAudio(){if(soundEnabled&&audio?.state!=='running')initAudio();}
+document.addEventListener('pointerdown',unlockAudio,true);
+document.addEventListener('keydown',unlockAudio,true);
 const adjacentKeys=key=>{
  const [x,y]=key.split(',').map(Number);
  return [[x-1,y],[x+1,y],[x,y-1],[x,y+1]].map(pos=>pos.join(','));
@@ -319,7 +385,7 @@ function card(id, action) {
  const heading=document.createElement('strong');heading.textContent=name;
  const kind=document.createElement('small');kind.textContent=icon+' '+type;
  const body=document.createElement('span');body.className='card-description';body.textContent=description;
- b.append(heading,art,kind,body);b.onclick=action;
+ b.append(heading,art,kind,body);b.onclick=()=>{sound('select');action();};
  return b;
 }
 function say(message) { notice=message; $('status').textContent=message; }
@@ -342,7 +408,7 @@ function render() {
   step.className='year'+(y===state.year?' current':'');
   step.classList.toggle('past',y<state.year);
   step.textContent=(y===state.year?'♛ ':events[y]?'◆ ':'')+y; step.title='Ano '+y+(events[y]?' · '+events[y]:'');
-  step.onclick=()=>say(step.title); $('timeline').append(step);
+  step.onclick=()=>{sound('click');say(step.title);}; $('timeline').append(step);
  }
  const grid=$('grid'); grid.replaceChildren();
  const diagonalX=board.w*field.xx-board.h*field.yx;
@@ -376,7 +442,7 @@ function render() {
   if(tile)b.dataset.level=tile.level;
   b.onclick=()=>{
    if(buying){
-    if(state.gold>=30&&purchasable(key)){state.gold-=30;state.land[key]=true;buying=false;save();render();}
+    if(state.gold>=30&&purchasable(key)){sound('coin');state.gold-=30;state.land[key]=true;buying=false;save();render();}
     return;
    }
    if(selected!==null)place(key);else if(tile)say(tileInfo(tile));
@@ -442,7 +508,7 @@ function place(key) {
   delete state.tiles[key];
  }else if(id==='invest'){state.gold-=30;tile.investment=(tile.investment??1)*1.15;}
  else (tile.effects??=[]).push(id);
- selected=null;sound(tile?550:385);save();say(definitions[id][0]+' aplicado.');if(state.hand.length===2)launch();else render();
+ selected=null;sound(tile?'upgrade':'place');save();say(definitions[id][0]+' aplicado.');if(state.hand.length===2)launch();else render();
 }
 function discard() {
  if(battle||state.mode!=='setup'||selected===null||!state.hand[selected])return;
@@ -455,7 +521,7 @@ function discard() {
   state.oblations++;
   for(const tile of Object.values(state.tiles))if(isTroop(tile.id))tile.extra+=state.oblations;
  }
- sound(240);selected=null;save();say(id==='oblation'?'Oblação: +'+state.oblations+' unidades por tropa posicionada.':'Carta descartada.');render();
+ sound('discard');selected=null;save();say(id==='oblation'?'Oblação: +'+state.oblations+' unidades por tropa posicionada.':'Carta descartada.');render();
  $('well').classList.remove('glow','hovering');
  discarded?.remove();
  discarded=document.createElement('span');
@@ -468,7 +534,7 @@ $('well').onclick=discard;
 $('well').ondragover=e=>{e.preventDefault();$('well').classList.add('hovering');};
 $('well').ondragleave=()=>$('well').classList.remove('hovering');
 $('well').ondrop=e=>{e.preventDefault();selectDrop(e);discard();};
-$('expand').onclick=()=>{buying=!buying;selected=null;say(buying?'Escolha um lote bloqueado que toque seu território.':'');render();};
+$('expand').onclick=()=>{sound('click');buying=!buying;selected=null;say(buying?'Escolha um lote bloqueado que toque seu território.':'');render();};
 function modal(title,description) {
  $('overlay').hidden=false;
  $('overlay').classList.remove('reward-overlay');
@@ -480,7 +546,7 @@ function modal(title,description) {
  return m;
 }
 function action(label,fn,primary=false) {
- const b=document.createElement('button');b.textContent=label;b.onclick=()=>{sound(440);fn();};if(primary)b.className='primary';return b;
+ const b=document.createElement('button');b.textContent=label;b.onclick=()=>{sound('click');fn();};if(primary)b.className='primary';return b;
 }
 function merchant() {
  if(!state.shop){
@@ -492,15 +558,16 @@ function merchant() {
  const list=document.createElement('div');list.className='cards';
  state.shop.forEach((id,i)=>{
   if(!id)return;
-  const b=card(id,()=>{state.gold-=price;state.purchases=(state.purchases??0)+1;state.hand.push(id);state.shop[i]=null;save();render();merchant();});
+  const b=card(id,()=>{sound('coin');state.gold-=price;state.purchases=(state.purchases??0)+1;state.hand.push(id);state.shop[i]=null;save();render();merchant();});
   b.disabled=state.gold<price;list.append(b);
  });
- const reload=action('Novas ofertas · '+state.reroll,()=>{state.gold-=state.reroll;state.reroll+=10;state.shop=null;state.purchases=0;render();merchant();});
+ const reload=action('Novas ofertas · '+state.reroll,()=>{sound('shuffle');state.gold-=state.reroll;state.reroll+=10;state.shop=null;state.purchases=0;render();merchant();});
  reload.disabled=state.gold<state.reroll;
  m.append(list,reload,action('Voltar',()=>{$('overlay').hidden=true;}));
 }
 $('menu').onclick=()=>{
  if(battle||!$('overlay').hidden)return;
+ sound('click');
  const m=modal('Treze Piratas','');
  const resume=action('Voltar ao jogo',()=>{$('overlay').hidden=true;$('menu').focus();},true);
  const restart=action('Nova campanha',()=>{
@@ -805,6 +872,7 @@ function annual(){
  }
 }
 function launch(){
+ sound('start');
  $('damage-layer').replaceChildren();
  resetCameraPan();
  annual();
@@ -866,17 +934,18 @@ function launch(){
 }
 function hurt(target,damage,attacker){
  if(target.hp<=0||target.static)return;
- if(target.shield>0){target.shield--;return;}
+ if(target.shield>0){target.shield--;sound('shield');return;}
  const dealt=Math.min(damage,target.hp);
  const entry=report[attacker?.origin];
  if(entry)entry.dealt+=dealt;
- target.hp-=damage;
+ target.hp-=damage;sound('impact');
  const node=document.createElement('span');
  node.className='damage-label';
  node.textContent=String(Math.round(damage));
  $('damage-layer').append(node);
  effects.push({node,x:target.x+(effects.length%2?4:-4),y:target.y-7,time:.46});
  if(target.hp>0)return;
+ sound('fall');
  if(entry)entry.kills++;
  if(report[target.origin])report[target.origin].losses++;
  if(attacker?.team===0&&(target.gilded||(attacker.midas&&Math.random()<.02*attacker.midas)))combatGold++;
@@ -935,7 +1004,7 @@ cvs.onclick=event=>{
   const {x,y}=unproject((event.clientX-rect.left)*field.width/rect.width,(event.clientY-rect.top)*field.height/rect.height);
   addUnit('summon',0,x,y,1,
    {damage:ownBase.damageMultiplier,speed:ownBase.speedMultiplier,move:ownBase.moveBonus,origin:ownBase.origin});
-  sound(620);summoned++;return;
+  sound('summon');summoned++;return;
  }
  if(now-lastFire<1000/ownBase.rate)return;
  const rect=cvs.getBoundingClientRect();
@@ -945,7 +1014,7 @@ cvs.onclick=event=>{
   if(!target||Math.hypot(target.x-x,target.y-y)>25)return;
   hurt(target,Math.max(target.hp,999),ownBase);
  }else shots.push({x:ownBase.x,y:ownBase.y,tx:x,ty:y,damage:ownBase.damage,manual:true,attacker:ownBase});
- sound(ownBase.id==='palace'?720:155);lastFire=now;
+ sound(ownBase.id==='palace'?'ray':'stone');lastFire=now;
 };
 function tick(now){
  const dt=Math.min(.05,(now-last)/1000);last=now;
@@ -985,7 +1054,7 @@ function tick(now){
    if(!target)continue;
    u.facing=Math.sign(project(target.x,target.y).x-project(u.x,u.y).x)||u.facing;u.cd-=dt;
    if(distance>(target.base?6:u.range)&&!u.static){
-    u.walking=true;
+    u.walking=true;sound('march');
     u.cd=Math.max(0,u.cd);
     const step=Math.min(distance-(target.base?6:u.range),u.move*dt);
     u.x+=(target.x-u.x)*step/distance;u.y+=(target.y-u.y)*step/distance;
@@ -994,12 +1063,14 @@ function tick(now){
    while(distance<=reach&&u.cd<=0&&u.rate>0&&target.hp>0&&u.hp>0&&!target.base){
     u.cd+=1/u.rate;
     if(u.id==='bomber'||u.id==='reaper'){
+     sound('blast');
      for(const v of opposing)if(Math.hypot(v.x-u.x,v.y-u.y)<27)hurt(v,u.damage,u);
      if(u.id==='bomber')hurt(u,u.hp);
     }else if(u.range>40){
+     sound(u.id==='ejector'?'ejector':'arrow');
      const count=u.id==='tower'?3:1;
      for(let i=0;i<count;i++)shots.push({x:u.x,y:u.y+i-1,target,damage:u.damage,attacker:u,gold:u.id==='ejector'});
-    }else hurt(target,u.damage,u);
+    }else{sound('sword');hurt(target,u.damage,u);}
    }
   }
   shots=shots.filter(s=>{
@@ -1028,7 +1099,7 @@ function finish(won){
  earn((won?9:0)+annualGold);
  if(won)state.wins++;
  else if(won===false)state.lives--;
- sound(won?660:185,.3);
+ sound(won?'victory':won===false?'defeat':'draw');
  state.report=Object.values(report);
  state.outcome=won?'Vitória':won===false?'Derrota':'Empate';
  state.mode=state.lives===0?'end':'reward';
@@ -1049,6 +1120,7 @@ function advance(){
  state.year++;
  state.shop=null;
  const event=events[state.year];
+ if(event)sound('event');
  state.mode='setup';state.offer=[];
  notice='Ano '+state.year+' iniciado.';
  $('overlay').hidden=true;save();render();paint();
@@ -1097,7 +1169,7 @@ function showResult(){
  const list=document.createElement('div');list.className='cards';
  for(const id of state.offer)list.append(card(id,()=>{state.hand.push(id);advance();}));
  const reload=action('Trocar cartas · '+state.reroll,()=>{
-  state.gold-=state.reroll;state.reroll+=10;
+  sound('shuffle');state.gold-=state.reroll;state.reroll+=10;
   const realm=kingdoms[state.rewardRealm??state.realm];
   const pool=[...realm.deck,...(state.rewardRealm===state.realm?[realm.base]:[])].filter(id=>!state.offer.includes(id));
   state.offer=Array.from({length:3},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0]);save();render();showResult();
