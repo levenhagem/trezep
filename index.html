@@ -28,7 +28,10 @@
 .game .modal .card{min-height:152px}
 .game .modal .card .sprite{height:76px}
 @media(max-width:440px){.game .modal .card .sprite{height:53px}.card-description{font-size:9px}}
-.arena-viewport{transition:bottom .55s ease}
+.arena-viewport{transition:bottom .65s ease}
+.arena{transform:translate(var(--camera-x,0%),var(--camera-y,0%)) scale(var(--camera-zoom,1));transition:transform .85s cubic-bezier(.22,.61,.36,1)}
+@media(max-width:740px){.arena{transform:translate(calc(var(--camera-x,0%) * .7),calc(var(--camera-y,0%) * .7)) scale(var(--camera-mobile-zoom,1))}}
+@media(prefers-reduced-motion:reduce){.arena{transition:none}}
 .game .overlay:not([hidden]){animation:veil .28s ease-out both}
 @keyframes veil{from{opacity:0}to{opacity:1}}
 .slot[data-level="2"] .studio-sprite{filter:drop-shadow(1px 2px #25443a) drop-shadow(0 0 1px #e2b46c)}
@@ -401,6 +404,19 @@ function reset(){
 }
 const cvs=$('land'),ctx=cvs.getContext('2d');
 ctx.imageSmoothingEnabled=false;
+// The canvas and interactive lots share one camera transform.
+function frameCamera(x,y,zoom,mobileZoom){
+ const point=project(x,y);
+ const arena=cvs.parentElement;
+ if(!arena)return;
+ arena.style.setProperty('--camera-x',zoom*(.5-point.x/field.width)*100+'%');
+ arena.style.setProperty('--camera-y',zoom*(.5-point.y/field.height)*100+'%');
+ arena.style.setProperty('--camera-zoom',zoom);
+ arena.style.setProperty('--camera-mobile-zoom',mobileZoom);
+}
+function frameTerritory(){
+ frameCamera(board.x+board.w/2,board.y+board.h/2,1.12,1.05);
+}
 const field={width:cvs.width,height:cvs.height,x:105,y:24,xx:.78,yx:-.62,xy:.27,yy:.43};
 const board={x:58,y:58,w:134,h:105};
 function project(x,y){
@@ -600,6 +616,7 @@ function annual(){
 }
 function launch(){
  annual();
+ frameCamera(223,111,1.05,1.02);
  $('overlay').hidden=true;
  const occupied=Object.entries(state.tiles);
  buying=false;
@@ -713,6 +730,7 @@ function tick(now){
  if(elapsed>=2.65){
   if(!battlePositioned){
    battlePositioned=true;
+   frameCamera(235,113,1.18,1.1);
    for(const u of units)if(u.id==='thief'){u.x=u.team===0?367:74;u.y=Math.max(62,Math.min(162,u.y));}
   }
   for(const grinder of grinders){
@@ -769,6 +787,7 @@ function tick(now){
  loop=requestAnimationFrame(tick);
 }
 function finish(won){
+ frameTerritory();
  cancelAnimationFrame(loop);battle=false;$('scene').classList.remove('fighting');$('menu').disabled=false;$('battlebar').hidden=true;
   earn(combatGold);
  for(const [key,deaths] of Object.entries(altarDeaths))state.tiles[key].altarPower=(state.tiles[key].altarPower??0)+deaths*.1;
@@ -852,7 +871,7 @@ function showResult(){
   m.append(details);
  }
 }
-render();paint();
+frameTerritory();render();paint();
 if(state.mode!=='setup')showResult();
 else if(state.hand.length===2&&Object.values(state.tiles).some(t=>isBase(t.id)))launch();
 </script>
