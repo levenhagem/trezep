@@ -64,6 +64,16 @@
 .game .reward-overlay .card-description{font-size:clamp(9px,1.1vw,14px)}
 .reward-reroll{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));padding:6px 9px;color:#f0d8a7;background:#162729d9}
 @media(max-height:420px){.game .reward-overlay .modal{width:min(78vw,580px)}.game .reward-overlay .card .sprite{max-height:34dvh}}
+.slot::before,.slot::after,.slot:nth-child(even)::after,.slot.locked::after{background:transparent}
+.slot:hover:not(:disabled)::before,.slot.target::before,.slot:focus-visible::before{background:#e9ffe341}
+.slot:hover:not(:disabled)::after,.slot.target::after,.slot:focus-visible::after{background:transparent}
+.slot.locked.target::before{background:#e8d39840}
+.game.choosing-reward .arena-viewport{filter:blur(5px)}
+.game.choosing-reward .hud,.game.choosing-reward .dock,.game.choosing-reward .hud-chip,.game.choosing-reward .grid,.game.choosing-reward .well{visibility:hidden}
+.game #overlay.reward-overlay{background:rgba(0,0,0,.22);backdrop-filter:none}
+.game #overlay.reward-overlay #modal{background:transparent;border:none;box-shadow:none}
+.game #overlay.reward-overlay .card{background:#151e21;color:#eadbbb}
+.game #overlay.reward-overlay .card strong{background:#39342b;color:#f1ddad}
 </style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
@@ -278,6 +288,7 @@ function render() {
  }else{$('well').style.left='17%';$('well').style.top='49%';}
  for(let y=0;y<state.size;y++) for(let x=0;x<state.size;x++){
   const key=x+','+y,tile=state.tiles[key],b=document.createElement('button');
+  if(!state.land[key]&&!(buying&&purchasable(key)))continue;
   const center = lotCenter(x,y);
   const projected = project(center.x,center.y);
   b.style.left=projected.x*100/field.width+'%';
@@ -287,7 +298,7 @@ function render() {
   b.style.zIndex=x+y;
   b.className='slot'+(!state.land[key]?' locked':'')+(buying&&purchasable(key)?' target':'')+(selected!==null&&canPlace(key)?' target':'');
   b.disabled=!ready;
-  b.innerHTML=tile?worldArt(tile.id)+'<b>Nv. '+tile.level+'</b>':'<span aria-hidden="true">+</span>';
+  b.innerHTML=tile?worldArt(tile.id)+'<b>Nv. '+tile.level+'</b>':state.land[key]?'':'<span aria-hidden="true">+</span>';
   b.title=tile?tileInfo(tile):'Lote '+(x+1)+', '+(y+1);
   b.setAttribute('aria-label',b.title);
   if(tile)b.dataset.level=tile.level;
@@ -312,6 +323,7 @@ function render() {
  });
  if(!state.hand.length)hand.textContent='Mão vazia';
  $('well').disabled=!ready;
+ if(ready)paint();
 }
 function selectDrop(event) {
  const data=event.dataTransfer.getData('text/plain');
@@ -388,6 +400,7 @@ $('expand').onclick=()=>{buying=!buying;selected=null;say(buying?'Escolha um lot
 function modal(title,description) {
  $('overlay').hidden=false;
  $('overlay').classList.remove('reward-overlay');
+ $('scene').classList.remove('choosing-reward');
  const m=$('modal');m.replaceChildren();
  const h=document.createElement('h2');h.id='modal-title';h.textContent=title;
  m.append(h);
@@ -489,19 +502,44 @@ function landscape(){
   tc.fillStyle=palette.soil[1+(rnd()*5|0)];
   tc.fillRect(x,y,.5+(rnd()*4|0)*.5,.5+(rnd()*3|0)*.5);
  }
+ // Broad irregular patches give the ground variation at the camera's scale.
+ for(let i=0;i<width*height/380;i++){
+  const x=left+rnd()*width,y=top+rnd()*height,r=3+(rnd()*9|0);
+  const shade=palette.soil[1+(rnd()*5|0)];
+  tc.globalAlpha=.29;
+  for(let row=-2;row<=2;row++){
+   const span=Math.max(1,r-2*Math.abs(row)+(rnd()*3|0));
+   pixel(shade,x-span/2+row,y+row,span);
+  }
+  tc.globalAlpha=1;
+ }
+ for(let i=0;i<width*height/230;i++){
+  const x=Math.floor((left+rnd()*width)*2)/2,y=Math.floor((top+rnd()*height)*2)/2;
+  if(rnd()<.68){
+   tc.fillStyle=palette.soil[4];
+   tc.fillRect(x-1.5,y,4,.5);
+   tc.fillStyle=palette.soil[3];
+   tc.fillRect(x-1,y-1,.5,1);
+   tc.fillRect(x,y-2,.5,2);
+   tc.fillRect(x+1,y-1.5,.5,1.5);
+  }else{
+   tc.fillStyle=palette.stone[0];tc.fillRect(x,y,2,1);
+   tc.fillStyle=palette.stone[2];tc.fillRect(x+.5,y-.5,1,.5);
+  }
+ }
  const props=[];
  for(let y=top+2;y<top+height+9;y+=15){
   for(let x=left-7;x<left+width+10;x+=17){
    const px=x+rnd()*13,py=y+rnd()*12;
    const world=unproject(px,py);
    const clear=world.x>26&&world.x<452&&world.y>37&&world.y<186;
-   if(clear||rnd()<.30)continue;
+   if(clear||rnd()<.58)continue;
    props.push({x:px,y:py,size:16+(rnd()*16|0),kind:rnd()});
   }
  }
  props.sort((a,b)=>a.y-b.y);
  for(const {x,y,size,kind} of props){
-  if(kind<.72){
+  if(kind<.58){
    pixel('#243c34',x-size*.37,y-2,Math.ceil(size*.77),4);
    pixel('#473c30',x-1,y-7,3,8);
    for(let row=0;row<size-3;row++){
@@ -517,7 +555,7 @@ function landscape(){
      tc.fillRect(Math.round(x+rnd()*spread),yy+.5,.5,.5);
     }
    }
-  }else if(kind<.86){
+  }else if(kind<.76){
    pixel(palette.stone[0],x-5,y-2,11,4);
    pixel(palette.stone[1],x-4,y-6,7,6);
    pixel(palette.stone[2],x-3,y-7,4,3);
@@ -538,8 +576,30 @@ function drawArt(id,x,y,size,realm=state.realm){
  ctx.fillStyle='#243d32';ctx.fillRect(px-size*.29,py-1,size*.58,3);
  ctx.drawImage(atlas,i*w,realms.indexOf(realm)*h,w,h,Math.round(px-size/2),Math.round(py-size*.88),size,size);
 }
+function drawGroundGrid(){
+ const w=board.w/state.size,h=board.h/state.size;
+ function edge(from,to,outer){
+  const dx=to.x-from.x,dy=to.y-from.y;
+  const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*2);
+  ctx.fillStyle=outer?'#f0f5e6bc':'#eaf6df70';
+  for(let i=0;i<=steps;i++){
+   const x=Math.round((from.x+dx*i/steps)*2)/2;
+   const y=Math.round((from.y+dy*i/steps)*2)/2;
+   ctx.fillRect(x,y,.5,.5);
+  }
+ }
+ for(const key of Object.keys(state.land)){
+  const [x,y]=key.split(',').map(Number),left=board.x+x*w,top=board.y+y*h;
+  const a=project(left,top),b=project(left+w,top),c=project(left+w,top+h),d=project(left,top+h);
+  edge(a,b,!state.land[x+','+(y-1)]);
+  edge(a,d,!state.land[(x-1)+','+y]);
+  if(!state.land[(x+1)+','+y])edge(b,c,true);
+  if(!state.land[x+','+(y+1)])edge(d,c,true);
+ }
+}
 function paint(elapsed=0){
  ctx.clearRect(0,0,field.width,field.height);
+ drawGroundGrid();
  if(!battle){
   const realm=kingdoms[opponent()];
   drawArt(realm.army[0],350,99,25,opponent());
@@ -853,7 +913,7 @@ function finish(won){
  notice='';save();render();showResult();
 }
 function advance(){
- $('scene').classList.remove('fighting');
+ $('scene').classList.remove('fighting','choosing-reward');
  frameTerritory();
  state.year++;
  state.shop=null;
@@ -896,6 +956,7 @@ function showResult(){
  }
  const m=modal(state.outcome,'');
  $('overlay').classList.add('reward-overlay');
+ $('scene').classList.add('choosing-reward');
  if(!state.offer.length){m.append(action('Continuar',advance,true));return;}
  const list=document.createElement('div');list.className='cards';
  for(const id of state.offer)list.append(card(id,()=>{state.hand.push(id);advance();}));
