@@ -181,7 +181,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .sandbox-catalog{max-height:54dvh;overflow:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:4px}
 .game #overlay .sandbox-catalog .realm-card{width:100%}
 @media(max-width:580px){.sandbox-controls{bottom:max(36px,env(safe-area-inset-bottom));max-width:94vw}.game.sandbox-active.fighting .army-bars{bottom:109px}.game.sandbox-active.fighting .battlebar{bottom:78px}}
-</style>
+.boss-goal{display:none}.boss-preparation .boss-goal{display:block;position:absolute;z-index:4;left:50%;top:104px;transform:translateX(-50%);width:max-content;max-width:90vw;padding:6px 9px;background:#311c24e8;border:1px solid #e1ac68;color:#ffe5aa;text-align:center;font-size:13px}.game #overlay .difficulty-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.difficulty-grid button{padding:8px 3px;font-size:clamp(10px,2vw,15px)}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -211,9 +211,10 @@ body,.game button,.game h2{font-family:VCR,monospace}
  </div>
  <div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
  <button type="button" id="sound-toggle" aria-label="Silenciar áudio">♫</button>
+ <div id="boss-goal" class="boss-goal"></div>
  <div id="sandbox-controls" class="sandbox-controls" hidden></div>
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.2.1"><strong>BETA</strong><span>V0.2.1</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.0"><strong>BETA</strong><span>V0.3.0</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -265,12 +266,42 @@ const isBase = id => type(id)==='Base';
 const isTroop = id => type(id)==='Tropa';
 const isFighter = id => isTroop(id)||type(id)==='Torre';
 const isPiece = id => isBase(id)||isFighter(id)||type(id)==='Construção';
+const difficulties=['Camponês','Escudeiro','Cavaleiro','Lorde','Barão','Conde','Duque','Príncipe','Rei'];
+const difficultyFactors=[.62,.78,1,1.15,1.32,1.52,1.75,2,2.3];
+const defaultDifficulty=2;
+const bosses={
+ coast:{name:'Colosso do Nada',sprite:'paladin',hp:165,damage:9,rate:.55,move:18,escorts:[['paladin',5,7,8],['soldier',10,5,8],['archer',8,2,10]]},
+ amber:{name:'Tirano Dourado',sprite:'mercenary',hp:63,damage:18,rate:1.1,move:36,escorts:[['mercenary',6,5,8],['mercenary',4,3,9],['thief',3,2,7]]},
+ brasa:{name:'Ceifador de Sangue',sprite:'reaper',hp:119,damage:7,rate:1.3,move:40,escorts:[['imp',24,2,8],['imp',24,5,8],['bomber',12,3,9],['demon',4,4,10]]}
+};
+function bossYear(year){return year>0&&year%33===0;}
+function yearEvent(year){
+ if(bossYear(year))return 'Batalha de chefe';
+ for(const [first,name] of [[34,'Mercador'],[35,'Diplomata'],[37,'Conselho Real'],[42,'Diplomata']]){
+  if(year>=first&&(year-first)%11===0)return name;
+ }
+ return events[year];
+}
+function enemyPower(year){
+ const late=1+Math.min(year,33)**1.8*.12;
+ return year<=15?1+year*.15+year**1.35*.05:late*1.08**Math.max(0,year-33);
+}
+function enemyScaling(year,difficulty){
+ const rank=difficultyFactors[difficulty]??1;
+ const power=Math.min(1e100,enemyPower(year)*rank);
+ // Secondary attributes grow more slowly to preserve readable movement and formations.
+ return {health:power,damage:power,count:1+Math.log(power+1)*.22,
+  move:power**.12,rate:power**.15};
+}
+function handFloor(){return !sandbox&&bossYear(state.year)?0:2;}
+function basePlaced(){return Object.values(state.tiles).some(tile=>isBase(tile.id));}
+function readyToLaunch(){return !sandbox&&state.hand.length<=handFloor()&&basePlaced();}
 const events = {4:'Conselho Real',6:'Profeta',8:'Diplomata',14:'Conselho Real',16:'Bênção do Profeta',21:'Conselho Real',23:'Diplomata',29:'Conselho Real',10:'Mercador',25:'Mercador',31:'Mercador'};
 
 const saveKey = 'treze-piratas-web-v1';
 const random = list => list[Math.floor(Math.random()*list.length)];
 const drawHand = realm => Array.from({length:3},()=>random(kingdoms[realm].deck));
-const initial = (realm='coast',mode='choose') => ({realm,boons:{},earned:0,oblations:0,year:1,lives:3,gold:0,size:5,land:Object.fromEntries(Array.from({length:9},(_,i)=>[[(i%3)+1,Math.floor(i/3)+1].join(','),true])),hand:[kingdoms[realm].base,...drawHand(realm)],tiles:{},reroll:10,shop:null,openingSwap:true,wins:0,blessing:null,bonus:0,mode,offer:[]});
+const initial = (realm='coast',mode='choose') => ({realm,difficulty:defaultDifficulty,boons:{},earned:0,oblations:0,year:1,lives:3,gold:0,size:5,land:Object.fromEntries(Array.from({length:9},(_,i)=>[[(i%3)+1,Math.floor(i/3)+1].join(','),true])),hand:[kingdoms[realm].base,...drawHand(realm)],tiles:{},reroll:10,shop:null,openingSwap:true,wins:0,blessing:null,bonus:0,mode,offer:[]});
 let state;
 try { state = JSON.parse(localStorage.getItem(saveKey)) || initial(); } catch { state = initial(); }
 state.realm ??= 'coast';
@@ -396,15 +427,15 @@ let battlePositioned = false;
 let combatGold = 0;
 let altarDeaths = {};
 function opponent(){
- if(sandbox)return sandboxRealm(1);
+ if(sandbox)return sandbox.boss??sandboxRealm(1);
  const cycle=realms[(state.year-1)%realms.length];
- let rival=state.enemy&&(state.year-23)%3===0?state.enemy:cycle;
+ let rival=state.enemy&&(state.warYear===undefined?(state.year-23)%3===0:state.year>=state.warYear&&(state.year-state.warYear)%3===0)?state.enemy:cycle;
  if(rival===state.ally)rival=realms[(realms.indexOf(rival)+1)%realms.length];
  return rival;
 }
 const rebellions={coast:'Rebelião do Nada',brasa:'Rebelião do Sangue',amber:'Rebelião da Ganância'};
 function rivalName(){
- if(sandbox)return 'Rival · '+kingdoms[sandboxRealm(1)].name;
+ if(sandbox)return sandbox.boss?bosses[sandbox.boss].name:'Rival · '+kingdoms[sandboxRealm(1)].name;
  const rival=opponent();
  return rival===state.realm?rebellions[rival]:kingdoms[rival].name;
 }
@@ -501,7 +532,9 @@ function say(message) { notice=message; $('status').textContent=message; }
 function render() {
  renderTerrain();
  const ready=state.mode==='setup'&&!battle;
- $('kingdom').textContent=sandbox?'SANDBOX · '+sandboxSideName(sandbox.side):kingdoms[state.realm].name;
+ $('scene').classList.toggle('boss-preparation',!sandbox&&!battle&&bossYear(state.year));
+ $('boss-goal').textContent=!sandbox&&bossYear(state.year)?bosses[opponent()].name+' · esvazie a mão ('+state.hand.length+')':'';
+ $('kingdom').textContent=sandbox?'SANDBOX · '+sandboxSideName(sandbox.side):kingdoms[state.realm].name+' · '+difficulties[state.difficulty??defaultDifficulty];
  $('enemy-label').textContent=rivalName();
  $('gold').textContent=sandbox?'◈ Ouro infinito':'◈ '+state.gold+' ouro';
  renderSandboxControls();
@@ -518,7 +551,7 @@ function render() {
   const step=document.createElement('button');
   step.className='year'+(y===state.year?' current':'');
   step.classList.toggle('past',y<state.year);
-  step.textContent=(y===state.year?'♛ ':events[y]?'◆ ':'')+y; step.title='Ano '+y+(events[y]?' · '+events[y]:'');
+  step.textContent=(y===state.year?'♛ ':yearEvent(y)?'◆ ':'')+y; step.title='Ano '+y+(yearEvent(y)?' · '+yearEvent(y):'');
   step.onclick=()=>{sound('click');say(step.title);}; $('timeline').append(step);
  }
  const grid=$('grid'); grid.replaceChildren();
@@ -588,8 +621,8 @@ function selectDrop(event) {
 }
 function canPlace(key,index=selected) {
  const id=state.hand[index], tile=state.tiles[key];
- if(!id||!state.land[key]||(!sandbox&&state.hand.length<=2))return false;
- if(!sandbox&&state.hand.length===3&&!Object.values(state.tiles).some(t=>isBase(t.id))&&!isBase(id))return false;
+ if(!id||!state.land[key]||(!sandbox&&state.hand.length<=handFloor()))return false;
+ if(!sandbox&&state.hand.length===handFloor()+1&&!basePlaced()&&!isBase(id))return false;
  if(isBase(id)&&((!sandbox&&id!==kingdoms[state.realm].base)||(!tile&&Object.values(state.tiles).some(t=>isBase(t.id)))))return false;
  if(isPiece(id))return !tile||(tile.id===id&&tile.level<3);
  if(!tile)return false;
@@ -631,13 +664,13 @@ function place(key) {
   delete state.tiles[key];
  }else if(id==='invest'){if(!sandbox)state.gold-=30;tile.investment=(tile.investment??1)*1.15;}
  else{(tile.effects??=[]).push(id);enchantmentFlash=key;}
- selected=null;sound(tile?'upgrade':'place');save();say(definitions[id][0]+' aplicado.');if(!sandbox&&state.hand.length===2)launch();else render();enchantmentFlash=null;
+ selected=null;sound(tile?'upgrade':'place');save();say(definitions[id][0]+' aplicado.');if(readyToLaunch())launch();else render();enchantmentFlash=null;
 }
 function discard() {
  if(battle||state.mode!=='setup'||selected===null||!state.hand[selected])return;
- if(state.hand.length<=2)return;
+ if(!sandbox&&state.hand.length<=handFloor())return;
  if(isBase(state.hand[selected])&&state.hand[selected]===kingdoms[state.realm].base&&!Object.values(state.tiles).some(t=>isBase(t.id))){say('O Castelo precisa ser colocado no tabuleiro.');return;}
- if(!Object.values(state.tiles).some(t=>isBase(t.id))&&state.hand.length===3)return;
+ if(!sandbox&&!basePlaced()&&state.hand.length===handFloor()+1)return;
  if(state.hand[selected]==='oblation'&&!Object.values(state.tiles).some(t=>isTroop(t.id))){say('Posicione uma tropa antes de usar o Poço.');return;}
  const id=sandbox?state.hand[selected]:state.hand.splice(selected,1)[0];
  if(id==='oblation'){
@@ -651,7 +684,7 @@ function discard() {
  discarded.className='discarded-card';
  $('well').append(discarded);
  requestAnimationFrame(()=>$('well').classList.add('glow'));
- if(!sandbox&&state.hand.length===2)launch();
+ if(readyToLaunch())launch();
 }
 $('well').onclick=discard;
 $('well').ondragover=e=>{e.preventDefault();$('well').classList.add('hovering');};
@@ -774,7 +807,7 @@ function selectSandboxCard(id,level){
 }
 function startSandboxBattle(){
  if(!Object.values(sandbox.boards[0]).some(tile=>isBase(tile.id))){sandboxStatus('Coloque uma Base no seu reino.');return;}
- if(!Object.values(sandbox.boards[1]).some(tile=>isFighter(tile.id)||isBase(tile.id))){sandboxStatus('Coloque uma peça de combate no rival.');return;}
+ if(!sandbox.boss&&!Object.values(sandbox.boards[1]).some(tile=>isFighter(tile.id)||isBase(tile.id))){sandboxStatus('Coloque uma peça de combate no rival.');return;}
  sandbox.snapshot={boards:JSON.parse(JSON.stringify(sandbox.boards)),earned:state.earned};
  sandbox.result='';sandbox.paused=false;sandbox.inspect=false;
  state.tiles=sandbox.boards[0];state.realm=sandboxRealm(0);
@@ -800,7 +833,13 @@ function renderSandboxControls(){
  for(const side of [0,1])controls.append(action(sandboxSideName(side),()=>{
   sandbox.side=side;state.tiles=sandbox.boards[side];selected=null;sandbox.erase=false;sandboxStatus('');render();
  },sandbox.side===side));
- controls.append(action('Cartas',()=>sandboxCatalog(sandboxRealm(sandbox.side))),
+ controls.append(action(sandbox.boss?'Chefe · '+bosses[sandbox.boss].name:'Testar chefe',()=>{
+  const m=modal('Chefe do Sandbox','Combate de referência do ano 33 em Cavaleiro.');
+  for(const realm of realms)m.append(action(bosses[realm].name,()=>{
+   sandbox.boss=realm;$('overlay').hidden=true;render();
+  }));
+  m.append(action('Rival personalizado',()=>{sandbox.boss=null;$('overlay').hidden=true;render();}));
+ }),action('Cartas',()=>sandboxCatalog(sandboxRealm(sandbox.side))),
   action(sandbox.erase?'Removendo':'Remover peça',()=>{
    selected=null;sandbox.erase=!sandbox.erase;sandboxStatus(sandbox.erase?'Clique no lote da peça que quer remover.':'');render();
   },sandbox.erase),
@@ -1069,7 +1108,7 @@ function drawGroundGrid(){
 function paint(elapsed=0){
  ctx.clearRect(0,0,field.width,field.height);
  drawGroundGrid();
- $('well').classList.toggle('well-target',!battle&&state.mode==='setup'&&state.hand[draggedCard??selected]==='oblation'&&state.hand.length>2&&Object.values(state.tiles).some(t=>isTroop(t.id)));
+ $('well').classList.toggle('well-target',!battle&&state.mode==='setup'&&state.hand[draggedCard??selected]==='oblation'&&state.hand.length>handFloor()&&Object.values(state.tiles).some(t=>isTroop(t.id)));
  if(!battle){
   if(sandbox){
    const side=1-sandbox.side;
@@ -1114,10 +1153,21 @@ function paint(elapsed=0){
   if(u.hp<=0)continue;
   const p=project(u.x,u.y);
   const pose=u.attackAt>(elapsed-.18)?2:u.walking&&Math.sin(elapsed*19+u.x*.21+u.y*.08)>0?1:0;
-  const size=u.base?36:u.static?25:u.id==='demon'?23:19;
+  const size=u.boss?77:u.base?36:u.static?25:u.id==='demon'?23:19;
   const mobilizing=u.formation&&elapsed>=1.4&&elapsed<2.65;
   const visibility=mobilizing?.55+.45*Math.max(0,Math.min(1,(elapsed-1.4-u.formation.delay)/.26)):1;
   drawFieldSprite(u.id,Math.round(p.x),Math.round(p.y),size,u.level??1,pose,u.base||u.static?1:u.facing,(u.id==='summon'?.53:1)*visibility);
+  if(u.boss){
+   ctx.fillStyle=u.boss==='coast'?'#a6dbed':u.boss==='amber'?'#ffc453':'#d05c76';
+   const x=Math.round(p.x),y=Math.round(p.y)-43;
+   ctx.fillRect(x-6,y,12,3);
+   for(const offset of [-6,-1,4])ctx.fillRect(x+offset,y-4,2,4);
+   if(u.boss==='brasa'){
+    ctx.fillStyle='#e2d4cf';
+    ctx.fillRect(x+u.facing*13,y+11,2,24);
+    ctx.fillRect(x+u.facing*15-3,y+9,8,3);
+   }
+  }
 
  }
  for(const s of shots){
@@ -1304,26 +1354,14 @@ function launch(){
  }
  }
  deploy(occupied,0);
- if(sandbox){
+ if(sandbox&&!sandbox.boss){
   state.tiles=sandbox.boards[1];
   const homeCues=supportCues.slice(),homeGold=annualGold;
   annual();deploy(Object.entries(state.tiles),1);
   supportCues=[...homeCues,...supportCues.map(({point,destination})=>({point:{x:point.x+230,y:point.y},destination:{x:destination.x+230,y:destination.y}}))];annualGold=homeGold;
   state.tiles=sandbox.boards[0];
  }else{
- const presets={
-  coast:[['paladin',3,8],['soldier',5,9],['archer',4,7]],
-  brasa:[['imp',2,8],['imp',5,8],['bomber',4,7]],
-  amber:[['thief',4,8],['mercenary',2,8],['mercenary',5,7]]
- };
- const strength=Math.min(.59+.045*(state.year-1),1.65);
- for(const [id,column,row] of presets[opponent()]){
-  const count=definitions[id][9],columns=Math.ceil(Math.sqrt(count*1.45));
-  for(let i=0;i<count;i++){
-   const u=addUnit(id,1,304+(row-7)*28+(i%columns)*5,54+(column-1)*28+Math.floor(i/columns)*7,1,{health:strength-1,damage:strength});
-   u.gilded=opponent()==='amber'&&i%3===0;
-  }
- }
+ deployCampaignEnemies();
  }
  for(const u of units){
   if(u.base||u.static)continue;
@@ -1339,6 +1377,40 @@ function launch(){
  if(sandbox){sandbox.clock=start;sandbox.previousFrame=start;}
  loop=requestAnimationFrame(battleFrame);
 }
+function deployCampaignEnemies(){
+ const realm=opponent(),year=sandbox?33:state.year;
+ const isBoss=bossYear(year),boss=bosses[realm];
+ const scaling=enemyScaling(year,sandbox?defaultDifficulty:state.difficulty);
+ const presets={
+  coast:[['paladin',3,3,8],['soldier',9,5,9],['archer',9,4,7]],
+  brasa:[['imp',13,2,8],['imp',13,5,8],['bomber',6,4,7]],
+  amber:[['thief',9,4,8],['mercenary',1,2,8],['mercenary',1,5,7]]
+ };
+ // Unannounced field-wide effects use deterministic years so a reload cannot reroll them.
+ const decree=year%7===0?1.14:1;
+ if(isBoss){
+  const elite=addUnit(boss.sprite,1,315,116);
+  elite.boss=realm;elite.hp=elite.max=boss.hp*scaling.health;
+  elite.damage=boss.damage*scaling.damage;
+  elite.move=boss.move*scaling.move;elite.rate=boss.rate*scaling.rate;
+  elite.range=realm==='brasa'?23:19;
+ }
+ for(const [id,baseCount,column,row] of (isBoss?boss.escorts:presets[realm])){
+  const compact=isBoss&&realm==='amber';
+  const count=Math.min(42,Math.max(1,Math.round(baseCount*(compact?1:scaling.count))));
+  const columns=Math.ceil(Math.sqrt(count*1.45));
+  const horde=isBoss&&realm==='brasa'&&(id==='imp'||id==='bomber');
+  const uStats={health:scaling.health*(horde?.17:compact?.64:.56)-1,
+   damage:scaling.damage*(compact?1.55:.57)*decree,speed:scaling.rate};
+  for(let i=0;i<count;i++){
+   const unit=addUnit(id,1,304+(row-7)*28+(i%columns)*5,54+(column-1)*28+Math.floor(i/columns)*7,1,uStats);
+   unit.move*=scaling.move;
+   unit.gilded=realm==='amber'&&i%3===0;
+   unit.sacrifice=horde;
+   unit.receivesSacrifice=isBoss&&realm==='brasa'&&id==='demon';
+  }
+ }
+}
 function hurt(target,damage,attacker){
  if(target.hp<=0||target.static)return;
  if(target.shield>0){target.shield--;sound('shield');return;}
@@ -1353,6 +1425,12 @@ function hurt(target,damage,attacker){
  target.damageSide=-(target.damageSide??-1);
  effects.push({node,x:target.x,y:target.y-7,side:target.damageSide,time:.46});
  if(target.hp>0)return;
+ if(target.sacrifice){
+  for(const ally of units){
+   if(ally.team!==target.team||ally.hp<=0||(!ally.receivesSacrifice&&ally.boss!=='brasa'))continue;
+   ally.damage*=1.012;ally.rate*=1.009;ally.move*=1.004;
+  }
+ }
  sound('fall');
  if(entry)entry.kills++;
  if(report[target.origin])report[target.origin].losses++;
@@ -1411,7 +1489,7 @@ cvs.onclick=event=>{
   const unit=units.filter(u=>u.hp>0).reduce((best,u)=>Math.hypot(u.x-x,u.y-y)<Math.hypot((best?.x??Infinity)-x,(best?.y??Infinity)-y)?u:best,null);
   if(unit&&Math.hypot(unit.x-x,unit.y-y)<22){
    const hp=Number.isFinite(unit.hp)?Math.round(unit.hp)+'/'+Math.round(unit.max):'∞';
-   sandboxStatus(definitions[unit.id][0]+' · HP '+hp+' · Dano '+unit.damage.toFixed(2)+' · '+unit.rate.toFixed(2)+' ataques/s');
+   sandboxStatus((unit.boss?bosses[unit.boss].name:definitions[unit.id][0])+' · HP '+hp+' · Dano '+unit.damage.toFixed(2)+' · '+unit.rate.toFixed(2)+' ataques/s');
   }
   return;
  }
@@ -1432,7 +1510,7 @@ cvs.onclick=event=>{
   const target=units.filter(u=>u.team===1&&!u.static&&u.hp>0).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
   if(!target||Math.hypot(target.x-x,target.y-y)>25)return;
   flashes.push({x:target.x,y:target.y,color:'#fff2a3',time:.24,from:ownBase});
-  hurt(target,Math.max(target.hp,999),ownBase);
+  hurt(target,target.boss?999:Math.max(target.hp,999),ownBase);
  }else shots.push({x:ownBase.x,y:ownBase.y,tx:x,ty:y,distance:Math.hypot(x-ownBase.x,y-ownBase.y),damage:ownBase.damage,manual:true,attacker:ownBase});
  ownBase.attackAt=(now-start)/1000;sound(ownBase.id==='palace'?'ray':'stone');lastFire=now;
 };
@@ -1551,7 +1629,7 @@ function tick(now,schedule=true){
  const rivalBreached=rivalBase&&(rivalBase.hp<=0||units.some(u=>u.team===0&&u.hp>0&&isTroop(u.id)&&Math.hypot(u.x-rivalBase.x,u.y-rivalBase.y)<=10));
  if(rivalBreached||(!enemiesRemain&&!rivalBase)){finish(true);return;}
  if(units.some(u=>u.team===1&&u.hp>0&&isTroop(u.id)&&Math.hypot(u.x-ownBase.x,u.y-ownBase.y)<=10)){finish(false);return;}
- if(elapsed>=120){finish(null);return;}
+ if(elapsed>=120){finish(!sandbox&&bossYear(state.year)?false:null);return;}
  if(schedule)loop=requestAnimationFrame(battleFrame);
 }
 function finish(won){
@@ -1571,9 +1649,11 @@ function finish(won){
  sound(won?'victory':won===false?'defeat':'draw');
  state.report=Object.values(report);
  state.outcome=won?'Vitória':won===false?'Derrota':'Empate';
- state.mode=state.lives===0?'end':'reward';
+ state.bossLost=bossYear(state.year)&&won!==true;
+ state.bossReward=bossYear(state.year)&&won===true;
+ state.mode=state.lives===0||state.bossLost?'end':'reward';
  state.offer=[];
- if(state.lives>0){
+ if(state.mode==='reward'){
   state.rewardRealm=opponent();
   const reward=kingdoms[state.rewardRealm];
   const pool=[...reward.deck,...(state.rewardRealm===state.realm?[reward.base]:[])];
@@ -1588,10 +1668,10 @@ function advance(){
  frameTerritory();
  state.year++;
  state.shop=null;
- const event=events[state.year];
+ const event=yearEvent(state.year);
  if(event)sound('event');
  state.mode='setup';state.offer=[];
- notice='Ano '+state.year+' iniciado.';
+ notice=bossYear(state.year)?'Use ou descarte todas as cartas para enfrentar '+bosses[opponent()].name+'.':'Ano '+state.year+' iniciado.';
  $('overlay').hidden=true;save();render();paint();
  const close=()=>{$('overlay').hidden=true;save();render();paint();};
  if(event==='Conselho Real'){
@@ -1600,10 +1680,10 @@ function advance(){
    m.append(action(label,()=>{state.boons[key]=(state.boons[key]??0)+1;close();},true));
   }
  }else if(event==='Diplomata'){
-  const field=state.year===8?'ally':'enemy';
+  const field=(state.year===8||state.year>=42&&(state.year-42)%11===0)?'ally':'enemy';
   const m=modal(event,field==='ally'?'Escolha um reino para firmar a paz.':'Escolha um reino para declarar guerra.');
   for(const id of realms.filter(id=>id!==state.realm))m.append(action(kingdoms[id].name,()=>{
-   state[field]=id;if(field==='enemy'&&state.ally===id)state.ally=null;close();
+   state[field]=id;if(field==='enemy'){state.warYear=state.year;if(state.ally===id)state.ally=null;}close();
   }));
  }else if(event==='Profeta'){
   state.blessing=random(Object.keys(state.land));save();
@@ -1616,7 +1696,12 @@ function showResult(){
   m.append(action('Sandbox',enterSandbox));
   for(const [key,realm] of Object.entries(kingdoms)){
    const choice=action(realm.name+' · '+definitions[realm.base][0],()=>{
-    state=initial(key,'setup');$('overlay').hidden=true;save();render();paint();
+    const picker=modal('Dificuldade',realm.name);
+    const grid=document.createElement('div');grid.className='difficulty-grid';
+    difficulties.forEach((name,difficulty)=>grid.append(action(name,()=>{
+     state=initial(key,'setup');state.difficulty=difficulty;$('overlay').hidden=true;save();render();paint();
+    },difficulty===defaultDifficulty)));
+    picker.append(grid,action('Voltar',showResult));
    },true);choice.classList.add('realm-choice');choice.dataset.realm=key;m.append(choice);
   }
   return;
@@ -1624,11 +1709,11 @@ function showResult(){
 
  if(state.mode==='end'){
   const level=Object.values(state.tiles).find(t=>isBase(t.id))?.level??0;
-  const m=modal(state.lives?'Campanha concluída':'VOCÊ PERDEU A BATALHA','Ano '+state.year+' · '+state.wins+' vitórias · '+state.earned+' de ouro ganho · '+Object.keys(state.land).length+'/25 lotes · Base nível '+level);
+  const m=modal(state.lives&&!state.bossLost?'Campanha concluída':'VOCÊ PERDEU A BATALHA','Ano '+state.year+' · '+state.wins+' vitórias · '+state.earned+' de ouro ganho · '+Object.keys(state.land).length+'/25 lotes · Base nível '+level);
   appendBattleReport(m);m.append(action('Jogar novamente',reset,true));return;
  }
  const heading={Vitória:'VOCÊ VENCEU A BATALHA',Derrota:'VOCÊ PERDEU A BATALHA',Empate:'A BATALHA TERMINOU EMPATADA'};
- const m=modal(heading[state.outcome]??state.outcome,'ESCOLHA SUA CARTA');
+ const m=modal(heading[state.outcome]??state.outcome,state.bossReward?'RECEBA SUAS TRÊS CARTAS':'ESCOLHA SUA CARTA');
  const headingGroup=document.createElement('div');
  headingGroup.className='reward-heading';
  headingGroup.append(...m.children);
@@ -1637,6 +1722,13 @@ function showResult(){
  $('scene').classList.add('choosing-reward');
  if(!state.offer.length){m.append(action('Continuar',advance,true));return;}
  const list=document.createElement('div');list.className='cards';
+ if(state.bossReward){
+  for(const id of state.offer){const reward=card(id,()=>{});reward.disabled=true;reward.style.opacity='1';list.append(reward);}
+  const label=state.year===33?'Entrar no modo infinito':'Receber 3 cartas';
+  m.append(list,action(label,()=>{
+   state.hand.push(...state.offer);state.bossReward=false;advance();
+  },true));return;
+ }
  for(const id of state.offer)list.append(card(id,()=>{state.hand.push(id);advance();}));
  const reload=action('Trocar cartas · '+state.reroll,()=>{
   sound('shuffle');state.gold-=state.reroll;state.reroll+=10;
@@ -1666,6 +1758,6 @@ function appendBattleReport(m){
 }
 frameTerritory();render();paint();
 if(state.mode!=='setup')showResult();
-else if(state.hand.length===2&&Object.values(state.tiles).some(t=>isBase(t.id)))launch();
+else if(readyToLaunch())launch();
 </script>
 </html>
