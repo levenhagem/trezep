@@ -228,6 +228,26 @@ body,.game button,.game h2{font-family:"Jersey 15",monospace}
 .version-badge strong{font-weight:400}
 .damage-label,.army-track span,.hud .resources>span:not(#lives),.hud-chip{font-family:"Jersey 10","Jersey 15",monospace;font-weight:400}
 .hud-controls button{font-family:"Jersey 15",system-ui,sans-serif}
+/* Legibilidade da família Jersey nas telas de jogo. */
+body{font-size:19px}
+.game .hud .resources,.game .hud .year{font-size:clamp(17px,1.35vw,22px)}
+.game .hud-chip,.game .battlebar,.game .dock-actions button{font-size:clamp(16px,1.3vw,21px)}
+.game .modal h2{font-size:clamp(26px,3vw,36px)}
+.game .modal :is(button:not(.realm-card),input,select,small,details),.game .sandbox-controls button{font-size:clamp(16px,1.35vw,20px)}
+.game .sandbox-selection strong{font-size:clamp(16px,1.45vw,22px)}
+.game .reward-overlay #modal-title{font-size:clamp(28px,4vw,52px)}
+.game .reward-overlay #modal>small{font-size:clamp(17px,2vw,24px)}
+.game .realm-card>strong,.game #overlay.reward-overlay .realm-card>strong{font-size:clamp(12px,12cqw,28px);min-height:1.95em}
+.game .realm-card .card-description{font-size:clamp(12px,8.8cqw,20px);line-height:1.12}
+.game .slot b{font-size:clamp(12px,1vw,17px)}
+.troop-tooltip{font-size:17px}
+.game .army-name,.game .damage-label{font-size:clamp(16px,1.5vw,24px)}
+.game .army-track span{font-size:16px}
+@media(max-width:440px){
+ .game .hud-chip{font-size:14px}
+ .game .realm-card>strong,.game #overlay.reward-overlay .realm-card>strong{font-size:clamp(11px,12cqw,22px)}
+ .game .realm-card .card-description{font-size:clamp(11px,9cqw,16px)}
+}
 </style>
 <!--
 Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
@@ -361,7 +381,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.13"><strong>BETA</strong><span>V0.3.13</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.14"><strong>BETA</strong><span>V0.3.14</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
