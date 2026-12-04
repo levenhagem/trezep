@@ -449,7 +449,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.21"><strong>BETA</strong><span>V0.3.21</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.22"><strong>BETA</strong><span>V0.3.22</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -1917,7 +1917,7 @@ function planMuster(){
   const direction=team===0?1:-1;
   const groups=new Map();
   for(const u of units){
-   if(u.team!==team||u.base||u.static)continue;
+   if(u.team!==team||u.base||u.static||u.formation)continue;
    const key=u.boss?'boss':u.id;
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(u);
@@ -1938,29 +1938,77 @@ function planMuster(){
   }
  }
 }
+const campaignWaves={
+ coast:{quantity:1,health:1,damage:1,troops:[
+  {id:'soldier',weight:50,year:1},{id:'archer',weight:35,year:3},{id:'paladin',weight:15,year:8}
+ ]},
+ brasa:{quantity:2.2,health:.55,damage:1.1,troops:[
+  {id:'imp',weight:70,year:1},{id:'bomber',weight:30,year:4}
+ ]},
+ amber:{quantity:.85,health:1.15,damage:1.35,troops:[
+  {id:'mercenary',weight:60,year:1},{id:'thief',weight:40,year:5}
+ ]}
+};
+function campaignWaveGroups(realm,year,scaling){
+ const wave=campaignWaves[realm];
+ const eligible=wave.troops.filter(troop=>year>=troop.year);
+ const total=Math.round(Math.min(42,21*scaling.count)*wave.quantity);
+ const weight=eligible.reduce((sum,troop)=>sum+troop.weight,0);
+ const groups=eligible.map(troop=>{
+  const share=total*troop.weight/weight;
+  return {id:troop.id,count:Math.floor(share),remainder:share%1};
+ });
+ const remaining=total-groups.reduce((sum,group)=>sum+group.count,0);
+ const ranked=groups.slice().sort((a,b)=>b.remainder-a.remainder);
+ for(let i=0;i<remaining;i++)ranked[i].count++;
+ return groups;
+}
+function campaignWavePosition(realm,id,index,count){
+ if(realm==='brasa'){
+  const lanes=Math.min(count,25);
+  return {x:(id==='bomber'?297:272)+Math.floor(index/lanes)*5,
+   y:103+(lanes===1?0:(index%lanes/(lanes-1)-.5)*150)};
+ }
+ const front={paladin:252,soldier:273,archer:309,mercenary:271,thief:299};
+ const laneCount=Math.min(count,realm==='coast'?14:10);
+ return {x:front[id]+Math.floor(index/laneCount)*5,y:103+(index%laneCount-(laneCount-1)/2)*5};
+}
+function deployCampaignWave(realm,year,scaling,decree){
+ const wave=campaignWaves[realm];
+ for(const {id,count} of campaignWaveGroups(realm,year,scaling)){
+  const health=wave.health*(id==='thief'?.55:id==='mercenary'?1.45:1);
+  const damage=wave.damage*(id==='thief'?1.15:id==='mercenary'?1.15:1);
+  for(let i=0;i<count;i++){
+   const goal=campaignWavePosition(realm,id,i,count);
+   const unit=addUnit(id,1,goal.x+48,goal.y,1,{
+    health:scaling.health*.56*health-1,damage:scaling.damage*.57*damage*decree,speed:scaling.rate
+   });
+   unit.move*=scaling.move;unit.gilded=realm==='amber'&&i%3===0;
+   unit.formation={from:unit.x,fromY:unit.y,to:goal.x,toY:goal.y,delay:(i%4)*.035};
+   unit.facing=-1;
+   if(id==='thief')unit.seekBackline=true;
+  }
+ }
+}
 function deployCampaignEnemies(){
  const realm=opponent(),year=sandbox?33:state.year;
  const isBoss=bossYear(year),boss=bosses[realm];
  const scaling=enemyScaling(year,sandbox?defaultDifficulty:state.difficulty);
- const presets={
-  coast:[['paladin',3,3,8],['soldier',9,5,9],['archer',9,4,7]],
-  brasa:[['imp',13,2,8],['imp',13,5,8],['bomber',6,4,7]],
-  amber:[['thief',9,4,8],['mercenary',1,2,8],['mercenary',1,5,7]]
- };
  // Unannounced field-wide effects use deterministic years so a reload cannot reroll them.
  const decree=year%7===0?1.14:1;
- if(isBoss){
+ if(!isBoss){deployCampaignWave(realm,year,scaling,decree);return;}
+ {
   const elite=addUnit(boss.sprite,1,315,116);
   elite.boss=realm;elite.hp=elite.max=boss.hp*scaling.health;
   elite.damage=boss.damage*scaling.damage;
   elite.move=boss.move*scaling.move;elite.rate=boss.rate*scaling.rate;
   elite.range=realm==='brasa'?23:19;
  }
- for(const [id,baseCount,column,row] of (isBoss?boss.escorts:presets[realm])){
-  const compact=isBoss&&realm==='amber';
+ for(const [id,baseCount,column,row] of boss.escorts){
+  const compact=realm==='amber';
   const count=Math.min(42,Math.max(1,Math.round(baseCount*(compact?1:scaling.count))));
   const columns=Math.ceil(Math.sqrt(count*1.45));
-  const horde=isBoss&&realm==='brasa'&&(id==='imp'||id==='bomber');
+  const horde=realm==='brasa'&&(id==='imp'||id==='bomber');
   const uStats={health:scaling.health*(horde?.17:compact?.64:.56)-1,
    damage:scaling.damage*(compact?1.55:.57)*decree,speed:scaling.rate};
   for(let i=0;i<count;i++){
@@ -1968,7 +2016,7 @@ function deployCampaignEnemies(){
    unit.move*=scaling.move;
    unit.gilded=realm==='amber'&&i%3===0;
    unit.sacrifice=horde;
-   unit.receivesSacrifice=isBoss&&realm==='brasa'&&id==='demon';
+   unit.receivesSacrifice=realm==='brasa'&&id==='demon';
   }
  }
 }
@@ -2152,6 +2200,20 @@ function flankThieves(){
   if(unit.id!=='thief')continue;
   const opposing=troops.filter(u=>u.team!==unit.team);
   if(!opposing.length)continue;
+  if(unit.seekBackline){
+   const ranked=opposing.slice().sort((a,b)=>b.unit.range-a.unit.range||a.x-b.x);
+   const bestRange=ranked[0].unit.range;
+   const candidates=bestRange>40?ranked.filter(enemy=>enemy.unit.range===bestRange):
+    ranked.slice().sort((a,b)=>a.x-b.x);
+   const rear=candidates.filter(enemy=>enemy.x<=Math.min(...candidates.map(candidate=>candidate.x))+18);
+   const target=rear.reduce((best,enemy)=>Math.abs(enemy.y-unit.y)<Math.abs(best.y-unit.y)?enemy:best,rear[0]);
+   const behind=target.x-12;
+   const x=Math.max(4,ownBase&&behind<ownBase.x+12?target.x:behind);
+   const y=Math.max(6,Math.min(216,target.y+(unit.y<target.y?-6:6)));
+   Object.assign(unit,openTroopPosition(x,y,unit));
+   unit.flankTarget=target.unit;
+   continue;
+  }
   const direction=unit.team===0?1:-1;
   const line=direction*Math.max(...opposing.map(u=>direction*u.x));
   const behind=line+direction*20;
@@ -2227,6 +2289,8 @@ function tick(now,schedule=true){
    let distance=Infinity,target;
    if(u.id==='ejector'&&u.lockedTarget?.hp>0){
     target=u.lockedTarget;distance=Math.hypot(target.x-u.x,target.y-u.y);
+   }else if(u.flankTarget?.hp>0){
+    target=u.flankTarget;distance=Math.hypot(target.x-u.x,target.y-u.y);
    }else{
     for(const v of targets){const d=Math.hypot(v.x-u.x,v.y-u.y);if(d<distance){distance=d;target=v;}}
     if(u.id==='ejector')u.lockedTarget=distance<=u.range?target:null;
