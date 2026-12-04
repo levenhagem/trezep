@@ -174,6 +174,8 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .well.well-target>span:first-child{filter:drop-shadow(0 0 2px #dec8ff) brightness(1.25)}
 .sandbox-controls{position:absolute;z-index:6;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:75vw;display:flex;flex-wrap:wrap;justify-content:center;gap:5px;padding:5px;background:#182627e8;border:1px solid #738773}
 .sandbox-controls button{padding:6px 8px;font-size:clamp(10px,1.25vw,15px)}
+.sandbox-selection{flex-basis:100%;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 6px;background:#263929;border:1px solid #bfcf9e;color:#f3e2ad}
+.sandbox-selection strong{font-size:clamp(11px,1.4vw,16px)}
 .sandbox-inspect{position:absolute;z-index:5;left:50%;top:98px;transform:translateX(-50%);width:max-content;max-width:88vw;padding:6px 9px;background:#162725ee;color:#fff1cb;font-size:13px;pointer-events:none}
 .sandbox-active #expand,.sandbox-active #timeline,.sandbox-active #lives,.sandbox-active #hand,.sandbox-active #status{display:none}
 .game.sandbox-active.fighting .battlebar{bottom:54px}
@@ -255,7 +257,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.10"><strong>BETA</strong><span>V0.3.10</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.11"><strong>BETA</strong><span>V0.3.11</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -718,7 +720,7 @@ function canPlace(key,index=selected) {
  if(!id||!state.land[key]||(!sandbox&&state.hand.length<=handFloor()))return false;
  if(!sandbox&&state.hand.length===handFloor()+1&&!basePlaced()&&!isBase(id))return false;
  if(isBase(id)&&((!sandbox&&id!==kingdoms[state.realm].base)||(!tile&&Object.values(state.tiles).some(t=>isBase(t.id)))))return false;
- if(isPiece(id))return !tile||(tile.id===id&&tile.level<3);
+ if(isPiece(id))return !tile||(tile.id===id&&(sandbox?tile.level!==sandbox.placementLevel:tile.level<3));
  if(!tile)return false;
  if(id==='joker')return tile.level<3;
  if(id==='sacrifice'||id==='mortgage')return !isBase(tile.id);
@@ -882,7 +884,7 @@ function place(key) {
  const oldStats=Object.fromEntries(Object.entries(state.tiles).map(([cell,piece])=>[cell,tileInfo(piece)]));
  if(isPiece(id)){
   const level=sandbox?.placementLevel??1;
-  if(tile)tile.level=Math.max(tile.level+1,level);
+  if(tile)tile.level=sandbox?level:tile.level+1;
   else state.tiles[key]={id,level,extra:0,installedAt:state.earned};
  }else if(id==='joker')tile.level++;
  else if(id==='mortgage'){earn(tile.level*30);delete state.tiles[key];}
@@ -899,7 +901,8 @@ function place(key) {
    if(boosts.length)placementEffect(cell,piece,boosts);
   }
  }
- selected=null;sound(tile?'upgrade':'place');save();say(definitions[id][0]+' aplicado.');if(readyToLaunch())launch();else render();enchantmentFlash=null;
+ if(!sandbox)selected=null;
+ sound(tile?'upgrade':'place');save();say(definitions[id][0]+' aplicado.');if(readyToLaunch())launch();else render();enchantmentFlash=null;
 }
 function discard() {
  if(battle||state.mode!=='setup'||selected===null||!state.hand[selected])return;
@@ -913,7 +916,7 @@ function discard() {
   state.oblations++;
   for(const tile of Object.values(state.tiles))if(isTroop(tile.id))tile.extra+=state.oblations;
  }
- sound('discard');selected=null;save();say(id==='oblation'?'Oblação: +'+state.oblations+' unidades por tropa posicionada.':'Carta descartada.');render();
+ sound('discard');if(!sandbox)selected=null;save();say(id==='oblation'?'Oblação: +'+state.oblations+' unidades por tropa posicionada.':'Carta descartada.');render();
  $('well').classList.remove('glow','hovering');
  discarded?.remove();
  discarded=document.createElement('span');
@@ -1037,20 +1040,18 @@ function sandboxCatalog(realm){
  for(const id of realms)filters.append(action(kingdoms[id].name,()=>sandboxCatalog(id),id===realm));
  const list=document.createElement('div');list.className='sandbox-catalog';
  for(const id of [kingdoms[realm].base,...kingdoms[realm].deck]){
-  list.append(card(id,()=>{
-   if(!isPiece(id)){selectSandboxCard(id,1);return;}
-   const picker=modal(definitions[id][0],'Em qual nível você quer colocar esta peça?');
-   for(const level of [1,2,3])picker.append(action('Nível '+level,()=>selectSandboxCard(id,level),level===1));
-   picker.append(action('Voltar às cartas',()=>sandboxCatalog(realm)));
-  }));
+  const option=card(id,()=>selectSandboxCard(id,isPiece(id)?sandbox.placementLevel:1));
+  const active=state.hand[selected]===id;
+  option.setAttribute('aria-pressed',String(active));
+  if(active)option.classList.add('selected');
+  list.append(option);
  }
  m.append(filters,list,action('Voltar',()=>{$('overlay').hidden=true;}));
 }
 function selectSandboxCard(id,level){
  sandbox.erase=false;sandbox.placementLevel=level;
  selected=state.hand.indexOf(id);$('overlay').hidden=true;
- const rank=isPiece(id)?' · Nível '+level:'';
- sandboxStatus(definitions[id][0]+rank+(id==='oblation'?' · use o poço':' · escolha o lote'));
+ sandboxStatus('');
  render();
 }
 function startSandboxBattle(){
@@ -1078,8 +1079,27 @@ function renderSandboxControls(){
   }));
   return;
  }
+ const id=state.hand[selected];
+ if(id){
+  const selection=document.createElement('div');
+  selection.className='sandbox-selection';
+  const label=document.createElement('strong');
+  label.textContent='Carta selecionada · '+definitions[id][0]+(isPiece(id)?' · Nível '+sandbox.placementLevel:'');
+  selection.append(label);
+  if(isPiece(id)){
+   for(const [delta,symbol,name] of [[-1,'−','Diminuir nível'],[1,'+','Aumentar nível']]){
+    const level=sandbox.placementLevel+delta;
+    const button=action(symbol,()=>selectSandboxCard(id,level));
+    button.setAttribute('aria-label',name);
+    button.disabled=level<1||level>3;
+    selection.append(button);
+   }
+  }
+  selection.append(action('Cancelar seleção',()=>{selected=null;render();}));
+  controls.append(selection);
+ }
  for(const side of [0,1])controls.append(action(sandboxSideName(side),()=>{
-  sandbox.side=side;state.tiles=sandbox.boards[side];selected=null;sandbox.erase=false;sandboxStatus('');render();
+  sandbox.side=side;state.tiles=sandbox.boards[side];sandbox.erase=false;sandboxStatus('');render();
  },sandbox.side===side));
  controls.append(action(sandbox.boss?'Chefe · '+bosses[sandbox.boss].name:'Testar chefe',()=>{
   const m=modal('Chefe do Sandbox','Combate de referência do ano 33 em Cavaleiro.');
