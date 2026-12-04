@@ -268,7 +268,34 @@ body{font-size:19px}
  .game #overlay #modal.sandbox-catalog-modal{padding:12px}
  .sandbox-catalog-modal .sandbox-catalog{gap:6px}
 }
+.hud .resources #gold,.hud .resources #lives{display:inline-flex;align-items:center;gap:4px}
+.hud .resources #lives{gap:2px}
+.resources .hud-icon{display:block;width:clamp(14px,1.25vw,24px);height:clamp(14px,1.25vw,24px);flex:none;shape-rendering:crispEdges}
+.resources .heart.empty{color:#75636d}
 </style>
+<!-- Pixelarticons HUD icons
+MIT License
+
+Copyright (c) 2019 Gerrit Halfmann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 <!--
 Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
 
@@ -401,11 +428,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.17"><strong>BETA</strong><span>V0.3.17</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.18"><strong>BETA</strong><span>V0.3.18</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
 'use strict';
+const heartHudIcon="<svg class=\"hud-icon\" aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"currentColor\" viewBox=\"0 0 24 24\">\n  <path d=\"M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z\"/>\n</svg>";
+const goldHudIcon="<svg class=\"hud-icon\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M6 2h12v2H6zM4 6V4h2v2zm0 12V6H2v12zm2 2v-2H4v2zm12 0v2H6v-2zm2-2v2h-2v-2zm0-12h2v12h-2zm0 0V4h-2v2zm-9-1h2v2h3v2h-6v2h6v6h-3v2h-2v-2H8v-2h6v-2H8V7h3z\"/></svg>";
 const $ = id => document.getElementById(id);
 // name, type, description, sprite, HP, damage, range, attacks/s, movement, quantity
 const definitions = {
@@ -761,11 +790,11 @@ function render() {
  $('boss-goal').textContent=!sandbox&&bossYear(state.year)?bosses[opponent()].name+' · esvazie a mão ('+state.hand.length+')':'';
  $('kingdom').textContent=sandbox?'SANDBOX · '+sandboxSideName(sandbox.side):kingdoms[state.realm].name+' · '+difficulties[state.difficulty??defaultDifficulty];
  $('enemy-label').textContent=rivalName();
- $('gold').textContent=sandbox?'◈ Ouro infinito':'◈ '+state.gold+' ouro';
+ $('gold').innerHTML=goldHudIcon+(sandbox?'Ouro infinito':state.gold+' ouro');
  renderSandboxControls();
  const hearts=$('lives');
  hearts.setAttribute('aria-label',state.lives+' de 3 vidas');
- hearts.innerHTML=Array.from({length:3},(_,i)=>'<span class="'+(i<state.lives?'heart':'heart empty')+'" aria-hidden="true">♥</span>').join('');
+ hearts.innerHTML=Array.from({length:3},(_,i)=>'<span class="'+(i<state.lives?'heart':'heart empty')+'" aria-hidden="true">'+heartHudIcon+'</span>').join('');
  $('scene').dataset.realm=state.realm;
  $('status').textContent=notice||(battle?(ownBase.id==='pagoda'?'Toque no campo para invocar um diabrete.':'Mire e toque no campo para usar o poder da base.'):'');
  $('expand').textContent=buying?'Cancelar compra':'Comprar lote · 30';
