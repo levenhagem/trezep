@@ -255,7 +255,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.8"><strong>BETA</strong><span>V0.3.8</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.9"><strong>BETA</strong><span>V0.3.9</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -1463,7 +1463,8 @@ function paint(elapsed=0){
  }
 }
 const troopClearance=3.1;
-function moveTroop(unit,dx,dy,others){
+const flankAngles=[Math.PI/4,Math.PI/2,Math.PI*3/4];
+function moveTroop(unit,dx,dy,others,flank=false){
  function clear(x,y){
   if(scenario==='stadium'&&(unit.x+x<-8||unit.x+x>455||unit.y+y<-16||unit.y+y>224))return false;
   const length=x*x+y*y;
@@ -1475,11 +1476,27 @@ function moveTroop(unit,dx,dy,others){
    return (ox-projection*x)**2+(oy-projection*y)**2>=troopClearance**2-1e-8;
   });
  }
- for(const [x,y] of [[dx,dy],[dx,0],[0,dy]]){
+ if(!dx&&!dy)return;
+ const steps=flank?[[dx,dy]]:[[dx,dy],[dx,0],[0,dy]];
+ for(const [x,y] of steps){
   if((x||y)&&clear(x,y)){unit.x+=x;unit.y+=y;return;}
  }
+ if(flank){
+  const preferred=unit.flankSide??1;
+  // Keep the chosen side until an obstacle forces a change.
+  for(const side of [preferred,-preferred]){
+   for(const angle of flankAngles){
+    const cos=Math.cos(angle),sin=Math.sin(angle)*side;
+    const x=dx*cos-dy*sin,y=dy*cos+dx*sin;
+    if(clear(x,y)){
+     unit.x+=x;unit.y+=y;unit.flankSide=side;
+     return;
+    }
+   }
+  }
+  return;
+ }
  // Try a short sidestep when a friendly or enemy unit blocks the direct path.
- if(!dx&&!dy)return;
  for(const side of [1,-1]){
   const x=(dx*.4-dy*.7*side),y=(dy*.4+dx*.7*side);
   if(clear(x,y)){unit.x+=x;unit.y+=y;return;}
@@ -1967,7 +1984,7 @@ function tick(now,schedule=true){
     u.walking=true;sound('march');
     u.cd=Math.max(0,u.cd);
     const step=Math.min(distance-(target.base?6:u.range),u.move*dt);
-    moveTroop(u,(target.x-u.x)*step/distance,(target.y-u.y)*step/distance,fighters);
+    moveTroop(u,(target.x-u.x)*step/distance,(target.y-u.y)*step/distance,fighters,true);
    }
    const reach=target.base?8:u.range;
    if(u.id==='ejector'&&distance>reach)u.cd=Math.max(0,u.cd);
