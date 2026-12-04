@@ -291,6 +291,8 @@ body{font-size:19px}
 .game #expand:not(:disabled):is(:hover,:focus-visible){transform:scale(1.06);background:#2d4849;border-color:#a6beb1}
 @media(max-width:740px){.game .dock-actions{margin-left:max(56px,calc(env(safe-area-inset-left) + 56px))}}
 @media(prefers-reduced-motion:reduce){.game #expand{transition:none}}
+.game #gold,.game #expand{text-shadow:1px 1px 0 #000}
+.game #expand,.game #expand:not(:disabled):is(:hover,:focus-visible){background:none;border-color:transparent;color:#fff}
 </style>
 <!-- Pixelarticons HUD icons
 MIT License
@@ -449,7 +451,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.22"><strong>BETA</strong><span>V0.3.22</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.23"><strong>BETA</strong><span>V0.3.23</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
