@@ -272,6 +272,10 @@ body{font-size:19px}
 .hud .resources #lives{gap:2px}
 .resources .hud-icon{display:block;width:clamp(14px,1.25vw,24px);height:clamp(14px,1.25vw,24px);flex:none;shape-rendering:crispEdges}
 .resources .heart.empty{color:#75636d}
+.resources .heart-fill{fill:currentColor}
+.resources .heart-detail{fill:#ffd1be}
+.resources .heart.empty .heart-fill{fill:#09090c;stroke:currentColor;stroke-width:1.4}
+.resources .heart.empty .heart-detail{fill:#51414c}
 </style>
 <!-- Pixelarticons HUD icons
 MIT License
@@ -428,13 +432,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.18"><strong>BETA</strong><span>V0.3.18</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.19"><strong>BETA</strong><span>V0.3.19</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
 'use strict';
-const heartHudIcon="<svg class=\"hud-icon\" aria-hidden=\"true\" focusable=\"false\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" fill=\"currentColor\" viewBox=\"0 0 24 24\">\n  <path d=\"M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z\"/>\n</svg>";
-const goldHudIcon="<svg class=\"hud-icon\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M6 2h12v2H6zM4 6V4h2v2zm0 12V6H2v12zm2 2v-2H4v2zm12 0v2H6v-2zm2-2v2h-2v-2zm0-12h2v12h-2zm0 0V4h-2v2zm-9-1h2v2h3v2h-6v2h6v6h-3v2h-2v-2H8v-2h6v-2H8V7h3z\"/></svg>";
+const heartHudIcon="<svg class=\"hud-icon\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\"><path class=\"heart-fill\" d=\"M5 2h4v2h2v2h2V4h2V2h4v2h2v2h2v6h-2v2h-2v2h-2v2h-2v2h-2v2h-2v-2H9v-2H7v-2H5v-2H3v-2H1V6h2V4h2z\"/><path class=\"heart-detail\" d=\"M5 6h4v2H7v4H5z\"/></svg>";
+const goldHudIcon="<svg class=\"hud-icon\" aria-hidden=\"true\" focusable=\"false\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M6 2h12v2h2v2h2v12h-2v2h-2v2H6v-2H4v-2H2V6h2V4h2z\"/><path fill=\"#a36322\" d=\"M11 5h2v2h3v2h-6v2h6v6h-3v2h-2v-2H8v-2h6v-2H8V7h3z\"/></svg>";
 const $ = id => document.getElementById(id);
 // name, type, description, sprite, HP, damage, range, attacks/s, movement, quantity
 const definitions = {
@@ -790,7 +794,9 @@ function render() {
  $('boss-goal').textContent=!sandbox&&bossYear(state.year)?bosses[opponent()].name+' · esvazie a mão ('+state.hand.length+')':'';
  $('kingdom').textContent=sandbox?'SANDBOX · '+sandboxSideName(sandbox.side):kingdoms[state.realm].name+' · '+difficulties[state.difficulty??defaultDifficulty];
  $('enemy-label').textContent=rivalName();
- $('gold').innerHTML=goldHudIcon+(sandbox?'Ouro infinito':state.gold+' ouro');
+ const gold=$('gold');
+ gold.setAttribute('aria-label',sandbox?'Ouro infinito':state.gold+' ouro');
+ gold.innerHTML=goldHudIcon+(sandbox?'∞':String(state.gold));
  renderSandboxControls();
  const hearts=$('lives');
  hearts.setAttribute('aria-label',state.lives+' de 3 vidas');
