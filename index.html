@@ -255,7 +255,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.6"><strong>BETA</strong><span>V0.3.6</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.7"><strong>BETA</strong><span>V0.3.7</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -265,7 +265,7 @@ const $ = id => document.getElementById(id);
 const definitions = {
  base:['Castelo','Base','Arremessa uma pedra na direção escolhida.',3,90,9,110,.4],
  paladin:['Paladino','Tropa','Bônus de dano também aumentam sua vida.',0,30,8,18,.3,.95,3],
- soldier:['Soldado','Tropa','Recebe +1% de dano por unidade adicional.',1,24,4,16,.5,1.1,9],
+ soldier:['Soldado','Tropa','Começa com +10% de dano em combate e ganha +1% por unidade adicional.',1,24,4,16,.5,1.1,9],
  archer:['Arqueiro','Tropa','Dispara flechas a longa distância.',2,14,2,152,.625,1.5,9],
  tower:['Torre de Guarda','Torre','Dispara três flechas no mesmo alvo.',3,0,20,119,.5],
  farm:['Fazenda','Construção','A cada ano, +1 unidade para uma tropa adjacente.',4],
@@ -759,7 +759,7 @@ function tileInfo(tile,key) {
   const details=[definitions[tile.id][0]+' · Nível '+tile.level,
    troopCount(tile)+' unidades','HP '+number(stats.hp),'Dano '+number(stats.damage),
    number(stats.rate)+' ataques/s','Movimento '+number(stats.move/28),'Alcance '+number(definitions[tile.id][6]),'Crítico '+number(stats.crit*100)+'%'];
-  if(tile.id==='soldier')details.push('Passiva: +1% de dano por unidade acima das 9 iniciais, aplicado em combate');
+  if(tile.id==='soldier')details.push('Passiva no combate: +10% com as 9 iniciais, mais +1% por unidade adicional');
   if(tile.id==='mercenary')details.push('1 unidade por 9 de ouro em caixa');
   if(tile.effects?.length)details.push(tile.effects.map(id=>definitions[id][0]).join(', '));
   return details.join(' · ');
@@ -1464,8 +1464,9 @@ function moveTroop(unit,dx,dy,others){
  function clear(x,y){
   if(scenario==='stadium'&&(unit.x+x<-8||unit.x+x>455||unit.y+y<-16||unit.y+y>224))return false;
   const length=x*x+y*y;
+  if(unit.id==='summon')return true;
   return others.every(other=>{
-   if(other===unit||other.base||other.static||other.hp<=0)return true;
+   if(other===unit||other.id==='summon'||other.base||other.static||other.hp<=0)return true;
    const ox=other.x-unit.x,oy=other.y-unit.y;
    const projection=Math.max(0,Math.min(1,(ox*x+oy*y)/length));
    return (ox-projection*x)**2+(oy-projection*y)**2>=troopClearance**2-1e-8;
@@ -1482,7 +1483,7 @@ function moveTroop(unit,dx,dy,others){
  }
 }
 function openTroopPosition(x,y,excluded=null){
- const free=(px,py)=>units.every(u=>u===excluded||u.base||u.static||u.hp<=0||Math.hypot(px-u.x,py-u.y)>=troopClearance);
+ const free=(px,py)=>units.every(u=>u===excluded||u.id==='summon'||u.base||u.static||u.hp<=0||Math.hypot(px-u.x,py-u.y)>=troopClearance);
  for(let ring=0;;ring++){
   for(let i=0;i<Math.max(1,ring*8);i++){
    const angle=i*Math.PI*2/Math.max(1,ring*8);
@@ -1493,7 +1494,7 @@ function openTroopPosition(x,y,excluded=null){
 }
 function addUnit(id,team,x,y,level=1,stats={}){
  const d=definitions[id],base=isBase(id),fixed=type(id)==='Torre';
- if(!base&&!fixed)({x,y}=openTroopPosition(x,y));
+ if(!base&&!fixed&&id!=='summon')({x,y}=openTroopPosition(x,y));
  const damageScale=stats.damage??1;
  const investment=stats.investment??1;
  const hp=(base?(team?65+state.year*9:96):fixed?Infinity:d[4])*
@@ -1604,7 +1605,7 @@ function launch(){
   }
   if(isTroop(tile.id)){
    const count=troopCount(tile);
-   if(tile.id==='soldier')stats.soldierBonus=Math.max(0,count-9)*.01;
+   if(tile.id==='soldier')stats.soldierBonus=.10+Math.max(0,count-9)*.01;
    for(let i=0;i<count;i++){
     const offset=formationPoint(i,count,Math.min(4.6,16/Math.ceil(Math.sqrt(count))));
     const u=addUnit(tile.id,team,px+offset.x,py+offset.y,tile.level,stats);
@@ -1730,7 +1731,7 @@ function playHurtVoice(unit){
  playVoice(time+.013,frequency*2.14,.103,'sine',.029,frequency*1.05);
 }
 function hurt(target,damage,attacker){
- if(target.hp<=0||target.static)return;
+ if(target.hp<=0||target.static||target.id==='summon')return;
  if(target.shield>0){target.shield--;sound('shield');return;}
  const dealt=Math.min(damage,target.hp);
  const entry=report[attacker?.origin];
@@ -1758,7 +1759,10 @@ function hurt(target,damage,attacker){
   for(const [key,tile] of Object.entries(state.tiles))if(tile.id==='altar')altarDeaths[key]=(altarDeaths[key]??0)+1;
   for(const u of units)if(u.team===0&&u.altarKey&&u.hp>0)u.damage+=.1;
  }
- if(target.cemetery)addUnit('spirit',target.team,target.x,target.y,1,{origin:target.cemetery});
+ if(target.cemetery){
+  const point=keyToPoint(target.cemetery);
+  addUnit('spirit',target.team,point.x+(target.team?230:0),point.y,1,{origin:target.cemetery});
+ }
  if(target.carnage){
   for(const u of units.slice())if(u.team!==target.team&&Math.hypot(target.x-u.x,target.y-u.y)<24)hurt(u,target.max*.1*target.carnage,target);
  }
@@ -1847,24 +1851,25 @@ function updateCastleCooldown(now=sandbox?.clock??battleClock){
  const fill=bar.firstElementChild;
  if(fill)fill.style.width=remaining*100+'%';
 }
-function armyHealth(team){
+function armyCount(team){
  let current=0,total=0;
  for(const unit of units){
-  if(unit.team!==team||unit.base||unit.static||!Number.isFinite(unit.max))continue;
-  current+=Math.max(0,unit.hp);
-  total+=unit.max;
+  if(unit.team!==team||unit.base||unit.static)continue;
+  if(unit.hp>0)current++;
+  total++;
  }
- return {current:Math.round(current),total:Math.round(total),percent:total?100*current/total:0};
+ return {current,total,percent:total?100*current/total:0};
 }
 function updateArmyBars(){
  for(const [team,side] of ['home','away'].entries()){
-  const {current,total,percent}=armyHealth(team);
+  const {current,total,percent}=armyCount(team);
   const bar=$('army-'+side);
   bar.children[0].style.width=percent+'%';
   bar.children[1].textContent=current+' / '+total;
   bar.setAttribute('aria-valuemin','0');
   bar.setAttribute('aria-valuemax',String(total||1));
   bar.setAttribute('aria-valuenow',String(current));
+  bar.setAttribute('aria-valuetext',current+' de '+total+' tropas em campo');
  }
 }
 function flankThieves(){
