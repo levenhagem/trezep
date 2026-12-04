@@ -217,7 +217,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .placement-boost{position:absolute;bottom:84%;left:50%;width:max-content;max-width:65vw;transform:translateX(-50%);font:400 clamp(9px,1.15vw,15px)/1.2 VCR,monospace;color:#fff3b8;text-shadow:1px 1px #151a23;animation:placement-boost 1s ease-out both}
 @keyframes placement-boost{0%{opacity:0}15%,65%{opacity:1}100%{opacity:0;transform:translate(-50%,-8px)}}
 @media(prefers-reduced-motion:reduce){.placement-effect>i,.placement-boost{transform:none}}
-.troop-tooltip{position:fixed;z-index:19;width:max-content;max-width:min(224px,85vw);transform:translateX(-50%);white-space:pre-line;pointer-events:none;background:#101b20f5;color:#f3e4c4;border:1px solid #849b87;padding:8px 10px;font:400 12px/1.35 VCR,monospace}.troop-tooltip.above{transform:translate(-50%,-100%)}</style>
+.troop-tooltip{position:fixed;z-index:19;width:max-content;max-width:min(224px,85vw);transform:translateX(-50%);white-space:pre-line;pointer-events:none;background:#101b20f5;color:#f3e4c4;border:1px solid #849b87;padding:8px 10px;font:400 12px/1.35 VCR,monospace}.troop-tooltip.above{transform:translate(-50%,-100%)}.game .card.realm-card.card-travel{position:fixed;z-index:40;pointer-events:none;margin:0;transform-origin:center;transition:none;filter:none}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -255,7 +255,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.5"><strong>BETA</strong><span>V0.3.5</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.6"><strong>BETA</strong><span>V0.3.6</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -605,7 +605,7 @@ function card(id, action) {
 }
 function say(message) { notice=message; $('status').textContent=message; }
 function render() {
- showTroopTooltip();
+ showTileTooltip();
  renderTerrain();
  const ready=state.mode==='setup'&&!battle;
  $('scene').classList.toggle('boss-preparation',!sandbox&&!battle&&bossYear(state.year));
@@ -668,16 +668,14 @@ function render() {
   if(key===enchantmentFlash)b.classList.add('enchantment-flash');
   b.disabled=!ready;
   b.innerHTML=tile?lotArt(tile)+'<b>Nv. '+tile.level+'</b>':'';
-  b.title=tile?tileInfo(tile,key):'Lote '+(x+1)+', '+(y+1);
-  b.setAttribute('aria-label',b.title);
+  b.dataset.lot=key;
+  b.setAttribute('aria-label',tile?tileInfo(tile,key):'Lote '+(x+1)+', '+(y+1));
   if(tile){
    b.dataset.level=tile.level;
-   if(isTroop(tile.id)){
-    b.onpointerenter=()=>showTroopTooltip(b,key);
-    b.onpointerleave=()=>showTroopTooltip();
-    b.onfocus=()=>showTroopTooltip(b,key);
-    b.onblur=()=>showTroopTooltip();
-   }
+   b.onpointerenter=()=>showTileTooltip(b,key);
+   b.onpointerleave=()=>showTileTooltip();
+   b.onfocus=()=>showTileTooltip(b,key);
+   b.onblur=()=>showTileTooltip();
   }
   b.onclick=()=>{
    if(buying){
@@ -698,9 +696,9 @@ function render() {
   if(selected===i){b.classList.add('selected');b.setAttribute('aria-pressed','true');}
   b.ondragstart=e=>{
    e.dataTransfer.setData('text/plain',String(i));e.dataTransfer.effectAllowed='move';
-   draggedCard=i;paint();
+   draggedCard=i;beginCardDrag(e,b,id);paint();
   };
-  b.ondragend=()=>{draggedCard=null;if(!battle&&state.mode==='setup')paint();};
+  b.ondragend=()=>{clearCardDrag();draggedCard=null;if(!battle&&state.mode==='setup')paint();};
   hand.append(b);
  });
  if(!state.hand.length)hand.textContent='Mão vazia';
@@ -725,15 +723,34 @@ function canPlace(key,index=selected) {
  return type(id)==='Encantamento'&&isTroop(tile.id);
 
 }
-function showTroopTooltip(button,key){
+function showTileDetails(tile,key,x,upper,lower){
  const tip=$('troop-tooltip');
- tip.hidden=!button||battle||!state.tiles[key];
- if(tip.hidden)return;
- tip.textContent=tileInfo(state.tiles[key],key).replaceAll(' · ','\n');
+ tip.hidden=!tile;
+ if(!tile)return;
+ const text=tileInfo(tile,key).replaceAll(' · ','\n');
+ if(tip.textContent!==text)tip.textContent=text;
+ const half=Math.min(116,innerWidth*.43);
+ const above=upper>225;
+ tip.style.left=Math.max(half,Math.min(innerWidth-half,x))+'px';
+ tip.style.top=(above?upper-8:lower+8)+'px';
+ tip.classList.toggle('above',above);
+}
+function showTileTooltip(button,key){
+ if(!button||battle||!state.tiles[key]){showTileDetails(null);return;}
  const rect=button.getBoundingClientRect();
- tip.style.left=Math.max(116,Math.min(innerWidth-116,(rect.left+rect.right)/2))+'px';
- tip.style.top=(rect.top>225?rect.top-8:rect.bottom+8)+'px';
- tip.classList.toggle('above',rect.top>225);
+ showTileDetails(state.tiles[key],key,(rect.left+rect.right)/2,rect.top,rect.bottom);
+}
+function inspectBattleLot(event){
+ if(!battle||cameraDrag||event.pointerType==='touch'){showTileDetails(null);return;}
+ const rect=cvs.getBoundingClientRect();
+ const p=unproject((event.clientX-rect.left)*field.width/rect.width,(event.clientY-rect.top)*field.height/rect.height);
+ const spanX=board.w/state.size,spanY=board.h/state.size;
+ const side=sandbox&&p.x>=board.x+230?1:0;
+ const col=Math.floor((p.x-board.x-side*230)/spanX),row=Math.floor((p.y-board.y)/spanY);
+ const key=col+','+row;
+ const tiles=side?sandbox.boards[1]:state.tiles;
+ const tile=col>=0&&col<state.size&&row>=0&&row<state.size?tiles[key]:null;
+ showTileDetails(tile,key,event.clientX,event.clientY-2,event.clientY+4);
 }
 function tileInfo(tile,key) {
  if(troopGrowth[tile.id]){
@@ -741,7 +758,7 @@ function tileInfo(tile,key) {
   const number=value=>value.toLocaleString('pt-BR',{maximumFractionDigits:3,useGrouping:false});
   const details=[definitions[tile.id][0]+' · Nível '+tile.level,
    troopCount(tile)+' unidades','HP '+number(stats.hp),'Dano '+number(stats.damage),
-   number(stats.rate)+' ataques/s','Movimento '+number(stats.move/28),'Crítico '+number(stats.crit*100)+'%'];
+   number(stats.rate)+' ataques/s','Movimento '+number(stats.move/28),'Alcance '+number(definitions[tile.id][6]),'Crítico '+number(stats.crit*100)+'%'];
   if(tile.id==='soldier')details.push('Passiva: +1% de dano por unidade acima das 9 iniciais, aplicado em combate');
   if(tile.id==='mercenary')details.push('1 unidade por 9 de ouro em caixa');
   if(tile.effects?.length)details.push(tile.effects.map(id=>definitions[id][0]).join(', '));
@@ -753,6 +770,10 @@ function tileInfo(tile,key) {
  const members=count?Math.max(1,count+tile.extra+2*level+(tile.id==='mercenary'?Math.floor(state.gold/9):0)):0;
  const bonus=1+(tile.smithBonus??0)+.26*level+(tile.id==='soldier'?Math.max(0,members-9)*.01:0);
  const details=[name+' · Nível '+tile.level];
+ const buff={smith:'dano nos vizinhos',obelisk:'velocidade de ataque e movimento nos vizinhos',farm:'unidades na tropa adjacente'}[tile.id];
+ if(buff)details.push(tile.level+' '+(tile.level===1?'pilha':'pilhas')+' por ano · '+buff);
+ const description=definitions[tile.id][2];
+ if(description)details.push(description);
  const number=value=>Number(value.toFixed(2)).toLocaleString('pt-BR');
  if(hp&&kind==='Tropa')details.push('HP '+number(hp*(1+.28*level)*invest*(tile.id==='paladin'?bonus:1)));
  const baseDamage=damage*bonus*invest+(tile.flatDamage??0);
@@ -797,8 +818,63 @@ function upgradeBoosts(before,after){
  return Object.entries(next).filter(([name,value])=>prior[name]!==undefined&&value>prior[name])
   .map(([name,value])=>name==='Nível'?'Nível '+value:'+'+Number((value-prior[name]).toFixed(2)).toLocaleString('pt-BR')+' '+name);
 }
+let cardDrag=null;
+function clearCardDrag(){
+ if(cardDrag){cardDrag.node.remove();cardDrag=null;}
+}
+function cardGhost(id,rect){
+ const node=card(id,()=>{});
+ node.classList.add('card-travel');node.tabIndex=-1;node.setAttribute('aria-hidden','true');
+ node.style.width=rect.width+'px';
+ $('scene').append(node);
+ return node;
+}
+function beginCardDrag(event,source,id){
+ if(!source.getBoundingClientRect||!event.dataTransfer.setDragImage)return;
+ clearCardDrag();showTileDetails(null);
+ const rect=source.getBoundingClientRect(),node=cardGhost(id,rect);
+ const blank=document.createElement('canvas');blank.width=blank.height=1;
+ event.dataTransfer.setDragImage(blank,0,0);
+ cardDrag={node,x:event.clientX,y:event.clientY,scale:1};
+ moveCardGhost(event.clientX,event.clientY,1);
+}
+function moveCardGhost(x,y,scale){
+ if(!cardDrag)return;
+ Object.assign(cardDrag,{x,y,scale});
+ const {style}=cardDrag.node;
+ style.left=x+'px';style.top=y+'px';
+ style.transform='translate(-50%,-50%) scale('+scale+')';
+}
+document.addEventListener('dragover',event=>{
+ if(!cardDrag)return;
+ const target=event.target.closest?.('[data-lot],#well');
+ const valid=target&&(target.id==='well'||canPlace(target.dataset.lot,draggedCard));
+ const rect=valid?target.getBoundingClientRect():null;
+ const distance=rect?Math.hypot(event.clientX-(rect.left+rect.right)/2,event.clientY-(rect.top+rect.bottom)/2):Infinity;
+ moveCardGhost(event.clientX,event.clientY,Math.min(1,.44+distance/110));
+});
+function finishCardTravel(id,index,key){
+ const rendered=[...$('grid').children].find(cell=>cell.dataset.lot===key);
+ const target=key==null?$('well'):rendered;
+ const source=$('hand').children[index];
+ if(!target?.getBoundingClientRect||(!cardDrag&&!source?.getBoundingClientRect))return;
+ const end=target.getBoundingClientRect(),start=cardDrag?null:source.getBoundingClientRect();
+ const node=cardDrag?.node??cardGhost(id,start);
+ const x=cardDrag?.x??(start.left+start.right)/2;
+ const y=cardDrag?.y??(start.top+start.bottom)/2;
+ const scale=cardDrag?.scale??1;
+ cardDrag=null;
+ node.style.left=x+'px';node.style.top=y+'px';
+ if(!node.animate||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches){node.remove();return;}
+ const animation=node.animate([
+  {transform:'translate(-50%,-50%) scale('+scale+')',opacity:1},
+  {transform:'translate(calc(-50% + '+((end.left+end.right)/2-x)+'px),calc(-50% + '+((end.top+end.bottom)/2-y)+'px)) scale(.06)',opacity:0}
+ ],{duration:290,easing:'cubic-bezier(.2,.67,.4,1)',fill:'forwards'});
+ animation.onfinish=()=>node.remove();
+}
 function place(key) {
  if(battle||state.mode!=='setup'||!canPlace(key))return;
+ finishCardTravel(state.hand[selected],selected,key);
  const id=sandbox?state.hand[selected]:state.hand.splice(selected,1)[0],tile=state.tiles[key];
  const oldStats=Object.fromEntries(Object.entries(state.tiles).map(([cell,piece])=>[cell,tileInfo(piece)]));
  if(isPiece(id)){
@@ -828,6 +904,7 @@ function discard() {
  if(isBase(state.hand[selected])&&state.hand[selected]===kingdoms[state.realm].base&&!Object.values(state.tiles).some(t=>isBase(t.id))){say('O Castelo precisa ser colocado no tabuleiro.');return;}
  if(!sandbox&&!basePlaced()&&state.hand.length===handFloor()+1)return;
  if(state.hand[selected]==='oblation'&&!Object.values(state.tiles).some(t=>isTroop(t.id))){say('Posicione uma tropa antes de usar o Poço.');return;}
+ finishCardTravel(state.hand[selected],selected,null);
  const id=sandbox?state.hand[selected]:state.hand.splice(selected,1)[0];
  if(id==='oblation'){
   state.oblations++;
@@ -871,6 +948,7 @@ function action(label,fn,primary=false) {
  const b=document.createElement('button');b.textContent=label;b.onclick=()=>{sound('click');fn();};if(primary)b.className='primary';return b;
 }
 function merchant() {
+ state.shopReroll??=10;
  if(!state.shop||state.shop.some(id=>id&&isBase(id)&&id!==kingdoms[state.realm].base)){
   const pool=[...all,kingdoms[state.realm].base];
   state.shop=Array.from({length:6},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0]);save();
@@ -883,8 +961,8 @@ function merchant() {
   const b=card(id,()=>{sound('coin');state.gold-=price;state.purchases=(state.purchases??0)+1;state.hand.push(id);state.shop[i]=null;save();render();merchant();});
   b.disabled=state.gold<price;list.append(b);
  });
- const reload=action('Novas ofertas · '+state.reroll,()=>{sound('shuffle');state.gold-=state.reroll;state.reroll+=10;state.shop=null;state.purchases=0;render();merchant();});
- reload.disabled=state.gold<state.reroll;
+ const reload=action('Novas ofertas · '+state.shopReroll,()=>{sound('shuffle');state.gold-=state.shopReroll;state.shopReroll+=10;state.shop=null;state.purchases=0;render();merchant();});
+ reload.disabled=state.gold<state.shopReroll;
  m.append(list,reload,action('Voltar',()=>{$('overlay').hidden=true;}));
 }
 $('menu').onclick=()=>{
@@ -1688,6 +1766,7 @@ function hurt(target,damage,attacker){
 const cameraViewport=cvs.closest('.arena-viewport');
 let battlePointer=null;
 function resetCameraPan(){
+ showTileDetails(null);
  battlePointer=null;$('castle-cooldown').hidden=true;
  cameraDrag=null;cameraOffset={x:0,y:0};draggedCamera=false;
  if(cvs.parentElement)cvs.parentElement.style.translate='';
@@ -1696,10 +1775,11 @@ function resetCameraPan(){
 if(cameraViewport){
  cameraViewport.onpointerdown=event=>{
   if(!battle||!battlePositioned||event.button!==0||!event.isPrimary)return;
-  draggedCamera=false;
+  draggedCamera=false;showTileDetails(null);
   cameraDrag={id:event.pointerId,x:event.clientX,y:event.clientY,offset:{...cameraOffset}};
  };
  cameraViewport.onpointermove=event=>{
+  if(battle)inspectBattleLot(event);
   if(battle&&event.pointerType!=='touch'){battlePointer={x:event.clientX,y:event.clientY};updateCastleCooldown();}
   if(!cameraDrag||cameraDrag.id!==event.pointerId||!battle||!battlePositioned)return;
   const dx=event.clientX-cameraDrag.x,dy=event.clientY-cameraDrag.y;
@@ -1720,7 +1800,7 @@ if(cameraViewport){
   if(cameraDrag?.id!==event.pointerId)return;
   cameraDrag=null;$('scene').classList.remove('camera-dragging');
  }
- cameraViewport.onpointerleave=event=>{battlePointer=null;updateCastleCooldown();if(!draggedCamera)releaseCamera(event);};
+ cameraViewport.onpointerleave=event=>{showTileDetails(null);battlePointer=null;updateCastleCooldown();if(!draggedCamera)releaseCamera(event);};
  cameraViewport.onpointerup=releaseCamera;
  cameraViewport.onpointercancel=releaseCamera;
  cameraViewport.onlostpointercapture=releaseCamera;
@@ -1929,7 +2009,7 @@ function finish(won){
  cancelAnimationFrame(loop);battle=false;renderBattleSpeed();$('menu').disabled=false;$('battlebar').hidden=true;
   earn(combatGold);
  for(const [key,deaths] of Object.entries(altarDeaths))state.tiles[key].altarPower=(state.tiles[key].altarPower??0)+deaths*.1;
- earn((won?9:0)+annualGold);
+ earn(9+annualGold);
  if(won)state.wins++;
  else if(won===false)state.lives--;
  sound(won?'victory':won===false?'defeat':'draw');
@@ -1938,7 +2018,7 @@ function finish(won){
  state.bossLost=bossYear(state.year)&&won!==true;
  state.bossReward=bossYear(state.year)&&won===true;
  state.mode=state.lives===0||state.bossLost?'end':'reward';
- state.offer=[];
+ state.offer=[];state.reroll=10;
  if(state.mode==='reward'){
   state.rewardRealm=opponent();
   const reward=kingdoms[state.rewardRealm];
@@ -1954,7 +2034,7 @@ function advance(){
  $('scene').classList.remove('fighting','choosing-reward');
  frameTerritory();
  state.year++;
- state.shop=null;
+ state.shop=null;state.shopReroll=10;state.shopReroll=10;
  const event=yearEvent(state.year);
  if(event)sound('event');
  state.mode='setup';state.offer=[];
