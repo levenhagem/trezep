@@ -293,6 +293,14 @@ body{font-size:19px}
 @media(prefers-reduced-motion:reduce){.game #expand{transition:none}}
 .game #gold,.game #expand{text-shadow:1px 1px 0 #000}
 .game #expand,.game #expand:not(:disabled):is(:hover,:focus-visible){background:none;border-color:transparent;color:#fff}
+.game #expand,.game #kingdom,.game #enemy-label{
+ color:#fff;paint-order:stroke fill;-webkit-text-stroke:2px #000;text-shadow:1px 2px 0 #000;
+}
+.game #expand:disabled{opacity:1}
+.game #expand:not(:disabled):is(:hover,:focus-visible){transform:scale(1.12)}
+.game .slot.purchase-target{transition:scale .18s ease;cursor:pointer}
+.game .slot.purchase-target:not(:disabled):is(:hover,:focus-visible){scale:1.1}
+@media(prefers-reduced-motion:reduce){.game .slot.purchase-target{transition:none}}
 </style>
 <!-- Pixelarticons HUD icons
 MIT License
@@ -451,7 +459,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.23"><strong>BETA</strong><span>V0.3.23</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.24"><strong>BETA</strong><span>V0.3.24</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -810,7 +818,7 @@ function render() {
  const ready=state.mode==='setup'&&!battle;
  $('scene').classList.toggle('boss-preparation',!sandbox&&!battle&&bossYear(state.year));
  $('boss-goal').textContent=!sandbox&&bossYear(state.year)?bosses[opponent()].name+' · esvazie a mão ('+state.hand.length+')':'';
- $('kingdom').textContent=sandbox?'SANDBOX · '+sandboxSideName(sandbox.side):kingdoms[state.realm].name+' · '+difficulties[state.difficulty??defaultDifficulty];
+ $('kingdom').textContent=sandbox?'SANDBOX · '+sandboxSideName(sandbox.side):kingdoms[state.realm].name+' - '+difficulties[state.difficulty??defaultDifficulty];
  $('enemy-label').textContent=rivalName();
  const gold=$('gold');
  gold.setAttribute('aria-label',sandbox?'Ouro infinito':state.gold+' ouro');
@@ -866,7 +874,7 @@ function render() {
   b.style.width=diagonalX*100/state.size/field.width+'%';
   b.style.height=diagonalY*100/state.size/field.height+'%';
   b.style.zIndex=x+y;
-  b.className='slot'+(!state.land[key]?' locked':'')+(buying&&purchasable(key)?' target':'')+(selected!==null&&canPlace(key)?' target':'');
+  b.className='slot'+(!state.land[key]?' locked':'')+(buying&&purchasable(key)?' target purchase-target':'')+(selected!==null&&canPlace(key)?' target':'');
   if(key===enchantmentFlash)b.classList.add('enchantment-flash');
   b.disabled=!ready;
   b.innerHTML=tile?lotArt(tile)+'<b>Nv. '+tile.level+'</b>':'';
