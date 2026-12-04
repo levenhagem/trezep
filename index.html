@@ -259,7 +259,10 @@ body{font-size:19px}
 .game #overlay .realm-card>strong{color:#000}
 .game .realm-card[data-card="tower"]>strong,
 .game #overlay.reward-overlay .realm-card[data-card="tower"]>strong{
- white-space:nowrap;gap:3px;font-size:clamp(9px,8cqw,23px);
+ white-space:nowrap;gap:3px;
+}
+.game .realm-card[data-card="tower"]>strong>span:last-child{
+ font-size:clamp(8px,8cqw,23px);letter-spacing:-.015em;
 }
 @media(max-width:440px){
  .game #overlay #modal.sandbox-catalog-modal{padding:12px}
@@ -398,7 +401,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.16"><strong>BETA</strong><span>V0.3.16</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.17"><strong>BETA</strong><span>V0.3.17</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -1960,7 +1963,7 @@ function hurt(target,damage,attacker){
  if(dealt>0&&isTroop(target.id)){scatterFallenPixels(target);playHurtVoice(target);}
  const node=document.createElement('span');
  node.className='damage-label';
- node.textContent=String(Math.round(damage));
+ node.textContent=String(Math.round(dealt));
  $('damage-layer').append(node);
  target.damageSide=-(target.damageSide??-1);
  effects.push({node,x:target.x,y:target.y-7,side:target.damageSide,time:.46});
