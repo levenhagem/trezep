@@ -217,7 +217,7 @@ body,.game button,.game h2{font-family:VCR,monospace}
 .placement-boost{position:absolute;bottom:84%;left:50%;width:max-content;max-width:65vw;transform:translateX(-50%);font:400 clamp(9px,1.15vw,15px)/1.2 VCR,monospace;color:#fff3b8;text-shadow:1px 1px #151a23;animation:placement-boost 1s ease-out both}
 @keyframes placement-boost{0%{opacity:0}15%,65%{opacity:1}100%{opacity:0;transform:translate(-50%,-8px)}}
 @media(prefers-reduced-motion:reduce){.placement-effect>i,.placement-boost{transform:none}}
-</style>
+.troop-tooltip{position:fixed;z-index:19;width:max-content;max-width:min(224px,85vw);transform:translateX(-50%);white-space:pre-line;pointer-events:none;background:#101b20f5;color:#f3e4c4;border:1px solid #849b87;padding:8px 10px;font:400 12px/1.35 VCR,monospace}.troop-tooltip.above{transform:translate(-50%,-100%)}</style>
 <main class="game" id="scene" aria-label="Treze Piratas">
  <div class="arena-viewport">
   <div class="arena">
@@ -254,7 +254,8 @@ body,.game button,.game h2{font-family:VCR,monospace}
  <div id="sandbox-controls" class="sandbox-controls" hidden></div>
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.4"><strong>BETA</strong><span>V0.3.4</span></div>
+ <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.5"><strong>BETA</strong><span>V0.3.5</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -263,9 +264,9 @@ const $ = id => document.getElementById(id);
 // name, type, description, sprite, HP, damage, range, attacks/s, movement, quantity
 const definitions = {
  base:['Castelo','Base','Arremessa uma pedra na direção escolhida.',3,90,9,110,.4],
- paladin:['Paladino','Tropa','Bônus de dano também aumentam sua vida.',0,30,8,18,.3,.9,3],
- soldier:['Soldado','Tropa','Recebe +1% de dano por unidade adicional.',1,24,4.4,16,.5,1.1,9],
- archer:['Arqueiro','Tropa','Dispara flechas a longa distância.',2,14,2,152,.6,1.5,9],
+ paladin:['Paladino','Tropa','Bônus de dano também aumentam sua vida.',0,30,8,18,.3,.95,3],
+ soldier:['Soldado','Tropa','Recebe +1% de dano por unidade adicional.',1,24,4,16,.5,1.1,9],
+ archer:['Arqueiro','Tropa','Dispara flechas a longa distância.',2,14,2,152,.625,1.5,9],
  tower:['Torre de Guarda','Torre','Dispara três flechas no mesmo alvo.',3,0,20,119,.5],
  farm:['Fazenda','Construção','A cada ano, +1 unidade para uma tropa adjacente.',4],
  smith:['Ferreiro','Construção','A cada ano, +2% de dano a peças adjacentes por nível.',5],
@@ -273,7 +274,7 @@ const definitions = {
  joker:['Curinga','Tomo','Eleva o nível da peça escolhida.',3],
  pagoda:['Pagoda','Base','Invoque até nove diabretes por batalha, um por clique.',6,90,0,0,0],
  bomber:['Bombardeiro','Tropa','Corre e explode ao alcançar o alvo.',7,66,13,22,1,1.9,6],
- imp:['Diabrete','Tropa','Tropa veloz de combate corpo a corpo.',6,13,5,14,.7,1.5,13],
+ imp:['Diabrete','Tropa','Tropa veloz de combate corpo a corpo.',6,13,5,14,.714,1.5,13],
  grinder:['Moedor','Torre','A cada ano, sacrifica uma unidade adjacente por nível para dar +2 de dano.',5],
  cemetery:['Cemitério','Torre','Aliados adjacentes mortos viram diabretes.',6],
  altar:['Altar demoníaco','Torre','Invoca um demônio por nível e ganha +0,1 de força por aliado morto.',7],
@@ -282,7 +283,7 @@ const definitions = {
  oblation:['Oblação','Tomo','Descarte no poço para aumentar todas as tropas. O efeito cresce a cada uso.',6],
  palace:['Palácio','Base','Dispara um raio fatal. Inimigos dourados rendem ouro.',3,90,999,110,.4],
  thief:['Ladrão','Tropa','Salta para a retaguarda inimiga.',1,10,9,16,.4,1.4,9],
- mercenary:['Mercenário','Tropa','Ganha uma unidade a cada 9 ouros em caixa.',0,28,6,18,.6,1,1],
+ mercenary:['Mercenário','Tropa','Ganha uma unidade a cada 9 ouros em caixa.',0,28,6,18,.556,1,1],
  vault:['Cofre','Construção','Gera 3 de ouro ao fim do ano.',4],
  obelisk:['Obelisco','Construção','Peças adjacentes ganham +2% de velocidade de ataque e +2 movimento por nível.',3],
  ejector:['Ejetor','Torre','+0,5% de velocidade por ouro recebido (máx. 99/s). Depois, +0,5% de dano por ouro.',5,0,8,168,.5],
@@ -519,9 +520,40 @@ function worldArt(id,level=1){
  }
  return '';
 }
+// HP, damage, attacks per second, movement and critical chance per level.
+const troopGrowth={
+ paladin:[1.10,1.50,1,1.25,.05,1],
+ soldier:[1.25,1.35,1.25,1.25,.05,1],
+ archer:[1.25,1.25,1.25,1,.10,1.05],
+ imp:[1,2,1.10,1,.05,1],
+ bomber:[1.25,1.50,1,1,0,1],
+ thief:[1.25,1.25,1.25,1,.20,1],
+ mercenary:[1.20,1.20,1.20,1,.05,1]
+};
+function troopStats(id,level,stats={}){
+ const d=definitions[id],growth=troopGrowth[id],n=level-1;
+ const invest=stats.investment??1,buff=stats.damage??1;
+ const damage=d[5]*growth[1]**n*buff*invest+(stats.flat??0);
+ const paladinBoost=id==='paladin'?Math.max(1,buff*invest+(stats.flat??0)/(d[5]*growth[1]**n)):1;
+ return {
+  hp:d[4]*growth[0]**n*(1+(stats.health??0))*invest*paladinBoost,
+  damage,rate:d[7]*growth[2]**n*invest*(stats.speed??1),
+  move:(d[8]*growth[3]**n*28+(stats.move??0))*invest,
+  crit:growth[4]*growth[5]**n
+ };
+}
 function troopCount(tile){
- return Math.max(1,definitions[tile.id][9]+tile.extra+(tile.level-1)*2+
-  (tile.id==='mercenary'?Math.floor(state.gold/9):0));
+ const d=definitions[tile.id];
+ const base=tile.id==='mercenary'?Math.floor(state.gold/9):d[9]*tile.level;
+ return Math.max(0,base+(tile.extra??0));
+}
+function tileModifiers(tile,key){
+ const blessed=state.year>=16&&key!=null&&key===state.blessing;
+ return {
+  damage:1+(tile.smithBonus??0)+(tile.id==='archer'?.2*(state.boons.archery??0):0)+(blessed?.2:0),
+  flat:tile.flatDamage??0,health:(blessed?.35:0)+(tile.id==='base'?.2*(state.boons.walls??0):0),
+  speed:1+(tile.rateBonus??0),move:tile.moveBonus??0,investment:tile.investment
+ };
 }
 function formationPoint(i,count,spacing){
  const columns=Math.ceil(Math.sqrt(count));
@@ -573,6 +605,7 @@ function card(id, action) {
 }
 function say(message) { notice=message; $('status').textContent=message; }
 function render() {
+ showTroopTooltip();
  renderTerrain();
  const ready=state.mode==='setup'&&!battle;
  $('scene').classList.toggle('boss-preparation',!sandbox&&!battle&&bossYear(state.year));
@@ -635,9 +668,17 @@ function render() {
   if(key===enchantmentFlash)b.classList.add('enchantment-flash');
   b.disabled=!ready;
   b.innerHTML=tile?lotArt(tile)+'<b>Nv. '+tile.level+'</b>':'';
-  b.title=tile?tileInfo(tile):'Lote '+(x+1)+', '+(y+1);
+  b.title=tile?tileInfo(tile,key):'Lote '+(x+1)+', '+(y+1);
   b.setAttribute('aria-label',b.title);
-  if(tile)b.dataset.level=tile.level;
+  if(tile){
+   b.dataset.level=tile.level;
+   if(isTroop(tile.id)){
+    b.onpointerenter=()=>showTroopTooltip(b,key);
+    b.onpointerleave=()=>showTroopTooltip();
+    b.onfocus=()=>showTroopTooltip(b,key);
+    b.onblur=()=>showTroopTooltip();
+   }
+  }
   b.onclick=()=>{
    if(buying){
     if(state.gold>=30&&purchasable(key)){sound('coin');state.gold-=30;state.land[key]=true;buying=false;save();render();}
@@ -684,7 +725,29 @@ function canPlace(key,index=selected) {
  return type(id)==='Encantamento'&&isTroop(tile.id);
 
 }
-function tileInfo(tile) {
+function showTroopTooltip(button,key){
+ const tip=$('troop-tooltip');
+ tip.hidden=!button||battle||!state.tiles[key];
+ if(tip.hidden)return;
+ tip.textContent=tileInfo(state.tiles[key],key).replaceAll(' · ','\n');
+ const rect=button.getBoundingClientRect();
+ tip.style.left=Math.max(116,Math.min(innerWidth-116,(rect.left+rect.right)/2))+'px';
+ tip.style.top=(rect.top>225?rect.top-8:rect.bottom+8)+'px';
+ tip.classList.toggle('above',rect.top>225);
+}
+function tileInfo(tile,key) {
+ if(troopGrowth[tile.id]){
+  const stats=troopStats(tile.id,tile.level,tileModifiers(tile,key));
+  const number=value=>value.toLocaleString('pt-BR',{maximumFractionDigits:3,useGrouping:false});
+  const details=[definitions[tile.id][0]+' · Nível '+tile.level,
+   troopCount(tile)+' unidades','HP '+number(stats.hp),'Dano '+number(stats.damage),
+   number(stats.rate)+' ataques/s','Movimento '+number(stats.move/28),'Crítico '+number(stats.crit*100)+'%'];
+  if(tile.id==='soldier')details.push('Passiva: +1% de dano por unidade acima das 9 iniciais, aplicado em combate');
+  if(tile.id==='mercenary')details.push('1 unidade por 9 de ouro em caixa');
+  if(tile.effects?.length)details.push(tile.effects.map(id=>definitions[id][0]).join(', '));
+  return details.join(' · ');
+ }
+
  const [name,kind,, ,hp,damage,,rate,speed,count]=definitions[tile.id];
  const level=tile.level-1,invest=tile.investment??1;
  const members=count?Math.max(1,count+tile.extra+2*level+(tile.id==='mercenary'?Math.floor(state.gold/9):0)):0;
@@ -1362,6 +1425,10 @@ function addUnit(id,team,x,y,level=1,stats={}){
   move:((d[8]??1)*28+(stats.move??0))*investment,cd:Math.random()*.5,
   facing:team?-1:1,shield:stats.effects?.filter(id=>id==='steel').length??0,carnage:stats.effects?.filter(id=>id==='carnage').length??0,
   midas:stats.effects?.filter(id=>id==='midas').length??0,cemetery:stats.cemetery,altarKey:stats.altarKey};
+ if(troopGrowth[id]){
+  const profile=troopStats(id,level,stats);
+  Object.assign(unit,profile,{max:profile.hp,damage:profile.damage*(1+(stats.soldierBonus??0))});
+ }
  if(id==='ejector')Object.assign(unit,ejectorStats(unit.rate,unit.damage,stats.gold??0));
  unit.origin=stats.origin;
  if(team===0&&unit.origin){
@@ -1407,7 +1474,7 @@ function annual(){
   if(tile.id==='grinder'){
    let remaining=tile.level;
    for(const troop of adjacent.filter(other=>isTroop(other.id))){
-    const count=definitions[troop.id][9]+troop.extra+(troop.level-1)*2;
+    const count=troopCount(troop);
     const loss=Math.min(remaining,Math.max(0,count-1));
     remaining-=loss;troop.extra-=loss;tile.flatDamage=(tile.flatDamage??0)+2*loss;
    }
@@ -1446,10 +1513,8 @@ function launch(){
   const center=lotCenter(x,y);
   const px=center.x+(team?230:0),py=center.y;
   const adjacent=neighbors(key);
-  const blessed=state.year>=16&&key===state.blessing;
   const stats={
-   damage:1+(tile.smithBonus??0)+(tile.id==='archer'?.2*(state.boons.archery??0):0)+(blessed?.2:0),flat:tile.flatDamage??0,health:(blessed?.35:0)+(tile.id==='base'?.2*(state.boons.walls??0):0),
-   speed:1+(tile.rateBonus??0),move:tile.moveBonus??0,investment:tile.investment,
+   ...tileModifiers(tile,key),
    gold:tile.id==='ejector'?ejectorGold(tile):0,
    effects:tile.effects,origin:team?null:key,cemetery:adjacentKeys(key).find(id=>state.tiles[id]?.id==='cemetery')
   };
@@ -1461,7 +1526,7 @@ function launch(){
   }
   if(isTroop(tile.id)){
    const count=troopCount(tile);
-   if(tile.id==='soldier')stats.damage+=Math.max(0,count-9)*.01;
+   if(tile.id==='soldier')stats.soldierBonus=Math.max(0,count-9)*.01;
    for(let i=0;i<count;i++){
     const offset=formationPoint(i,count,Math.min(4.6,16/Math.ceil(Math.sqrt(count))));
     const u=addUnit(tile.id,team,px+offset.x,py+offset.y,tile.level,stats);
@@ -1759,6 +1824,9 @@ function battleFrame(now){
  updateCastleCooldown(battleClock);
  if(battle)loop=requestAnimationFrame(battleFrame);
 }
+function attackDamage(unit){
+ return unit.damage*(unit.crit>0&&Math.random()<unit.crit?1.5:1);
+}
 function tick(now,schedule=true){
  const dt=Math.min(.05,(now-last)/1000);last=now;
  flashes=flashes.filter(effect=>(effect.time-=dt)>0);
@@ -1817,15 +1885,16 @@ function tick(now,schedule=true){
    if(u.id==='ejector'&&distance>reach)u.cd=Math.max(0,u.cd);
    while(distance<=reach&&u.cd<=0&&u.rate>0&&target.hp>0&&u.hp>0&&!target.base){
     u.cd+=1/u.rate;u.attackAt=elapsed;
+    const damage=attackDamage(u);
     if(u.id==='bomber'||u.id==='reaper'){
      flashes.push({x:u.x,y:u.y,color:'#ff9c4a',time:.38});sound('blast');
-     for(const v of opposing)if(Math.hypot(v.x-u.x,v.y-u.y)<27)hurt(v,u.damage,u);
+     for(const v of opposing)if(Math.hypot(v.x-u.x,v.y-u.y)<27)hurt(v,damage,u);
      if(u.id==='bomber')hurt(u,u.hp);
     }else if(u.range>40){
      sound(u.id==='ejector'?'ejector':'arrow');
      const count=u.id==='tower'?3:1;
-     for(let i=0;i<count;i++)shots.push({x:u.x,y:u.y+i-1,target,damage:u.damage,attacker:u,gold:u.id==='ejector'});
-    }else{sound('sword');hurt(target,u.damage,u);}
+     for(let i=0;i<count;i++)shots.push({x:u.x,y:u.y+i-1,target,damage,attacker:u,gold:u.id==='ejector'});
+    }else{sound('sword');hurt(target,damage,u);}
    }
   }
   shots=shots.filter(s=>{
