@@ -68,7 +68,7 @@
 .slot:hover:not(:disabled)::before,.slot.target::before,.slot:focus-visible::before{background:transparent}
 .slot:hover:not(:disabled)::after,.slot.target::after,.slot:focus-visible::after{background:transparent}
 
-.game.choosing-reward .arena-viewport{filter:blur(5px)}
+
 .game.choosing-reward .hud,.game.choosing-reward .dock,.game.choosing-reward .hud-chip,.game.choosing-reward .grid,.game.choosing-reward .well{visibility:hidden}
 .game #overlay.reward-overlay{background:rgba(0,0,0,.75);backdrop-filter:none}
 .game #overlay.reward-overlay #modal{background:transparent;border:none;box-shadow:none}
@@ -248,6 +248,23 @@ body{font-size:19px}
  .game .realm-card>strong,.game #overlay.reward-overlay .realm-card>strong{font-size:clamp(11px,12cqw,22px)}
  .game .realm-card .card-description{font-size:clamp(11px,9cqw,16px)}
 }
+.game #overlay,.game #overlay.reward-overlay,.game #overlay.prophecy-overlay{
+ background:rgba(0,0,0,.75);
+ -webkit-backdrop-filter:blur(6px);
+ backdrop-filter:blur(6px);
+}
+.game #overlay #modal.sandbox-catalog-modal{width:min(94vw,760px)}
+.sandbox-catalog-modal .sandbox-catalog{max-height:69dvh;gap:10px}
+.game .realm-card>strong,.game #overlay.reward-overlay .realm-card>strong,
+.game #overlay .realm-card>strong{color:#634a2b}
+.game .realm-card[data-card="tower"]>strong,
+.game #overlay.reward-overlay .realm-card[data-card="tower"]>strong{
+ white-space:nowrap;gap:3px;font-size:clamp(9px,8cqw,23px);
+}
+@media(max-width:440px){
+ .game #overlay #modal.sandbox-catalog-modal{padding:12px}
+ .sandbox-catalog-modal .sandbox-catalog{gap:6px}
+}
 </style>
 <!--
 Copyright 2023 The Soft Type Project Authors (https://github.com/scfried/soft-type-jersey)
@@ -381,7 +398,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  <div id="sandbox-inspect" class="sandbox-inspect" role="status" hidden></div>
  <div id="castle-cooldown" class="castle-cooldown" hidden aria-hidden="true"><i></i></div>
  <div class="troop-tooltip" id="troop-tooltip" role="tooltip" hidden></div>
- <div class="version-badge" aria-label="Beta, versão 0.3.14"><strong>BETA</strong><span>V0.3.14</span></div>
+ <div class="version-badge" aria-label="Beta, versão 0.3.15"><strong>BETA</strong><span>V0.3.15</span></div>
 </main>
 <script src="card-portraits.js"></script>
 <script>
@@ -710,7 +727,7 @@ function card(id, action) {
  const [shape,typeIcon]=cardTypes[type];
  const icon=cardIcons[id]??typeIcon;
  const b=document.createElement('button');
- b.className='card realm-card';b.dataset.realm=cardOwner[id];b.dataset.type=shape;b.title=description;
+ b.className='card realm-card';b.dataset.realm=cardOwner[id];b.dataset.type=shape;b.dataset.card=id;b.title=description;
  const art=document.createElement('span');
  art.className='card-illustration';art.setAttribute('aria-hidden','true');
  const png=typeof cardPngs!=='undefined'?cardPngs[id]:null;
@@ -1068,7 +1085,7 @@ function modal(title,description) {
  $('overlay').hidden=false;
  $('overlay').classList.remove('reward-overlay');
  $('scene').classList.remove('choosing-reward');
- const m=$('modal');m.replaceChildren();
+ const m=$('modal');m.classList.remove('sandbox-catalog-modal');m.replaceChildren();
  const h=document.createElement('h2');h.id='modal-title';h.textContent=title;
  m.append(h);
  if(description){const p=document.createElement('small');p.textContent=description;m.append(p);}
@@ -1160,6 +1177,7 @@ function exitSandbox(){
 }
 function sandboxCatalog(realm){
  const m=modal('Cartas · '+sandboxSideName(sandbox.side),'');
+ m.classList.add('sandbox-catalog-modal');
  const filters=document.createElement('div');filters.className='cards';
  for(const id of realms)filters.append(action(kingdoms[id].name,()=>sandboxCatalog(id),id===realm));
  const list=document.createElement('div');list.className='sandbox-catalog';
